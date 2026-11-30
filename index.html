@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Vector Siege</title>
+    <meta name="description" content="A minimalist geometric endless tower defense game built in plain HTML, CSS, and JavaScript." />
+    <meta property="og:title" content="Vector Siege" />
+    <meta property="og:description" content="A minimalist geometric endless tower defense game built in plain HTML, CSS, and JavaScript." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg-app: #f4f4f0;
+        --bg-hud: #ffffff;
+        --bg-field: #fafaf7;
+        --border-subtle: #dcdcd4;
+        --border-strong: #bdbdb3;
+        --lane-bg: #e9e9e2;
+        --lane-border: #d0d0c6;
+        --grid-tick: rgba(20, 20, 24, 0.08);
+        --text-primary: #141418;
+        --text-muted: #5c5c66;
+        --accent-gold: #b45309;
+        --accent-tower: #1d4ed8;
+        --accent-tower-inner: #eff6ff;
+        --accent-enemy: #dc2626;
+        --accent-danger: #dc2626;
+        --accent-projectile: #1e3a8a;
+        --base-fill: #18181b;
+        --base-border: #18181b;
+        --base-hp-fill: #2563eb;
+        --base-hp-track: #3f3f46;
+        --scrim: rgba(244, 244, 240, 0.84);
+        --btn-bg: #141418;
+        --btn-fg: #fafaf7;
+        --btn-hover: #27272e;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg-app: #0f1013;
+          --bg-hud: #16181d;
+          --bg-field: #14161a;
+          --border-subtle: #272a33;
+          --border-strong: #3a3f4d;
+          --lane-bg: #1c1f26;
+          --lane-border: #2e333f;
+          --grid-tick: rgba(244, 244, 248, 0.07);
+          --text-primary: #f4f4f6;
+          --text-muted: #9ca3af;
+          --accent-gold: #f59e0b;
+          --accent-tower: #3b82f6;
+          --accent-tower-inner: #0f172a;
+          --accent-enemy: #ef4444;
+          --accent-danger: #f87171;
+          --accent-projectile: #93c5fd;
+          --base-fill: #262932;
+          --base-border: #525866;
+          --base-hp-fill: #3b82f6;
+          --base-hp-track: #14161a;
+          --scrim: rgba(15, 16, 19, 0.86);
+          --btn-bg: #f4f4f6;
+          --btn-fg: #0f1013;
+          --btn-hover: #d4d4d8;
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: var(--bg-app);
+        color: var(--text-primary);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      .app-shell {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100dvh;
+      }
+
+      .hud {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 12px 24px;
+        background-color: var(--bg-hud);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .hud-title {
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .hud-metrics {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+      }
+
+      .hud-stat {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        white-space: nowrap;
+      }
+
+      .hud-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .hud-value {
+        font-size: 18px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
+      }
+
+      .hud-value--gold {
+        color: var(--accent-gold);
+      }
+
+      .hud-value--danger {
+        color: var(--accent-danger);
+      }
+
+      .stage {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+
+      .board-frame {
+        position: relative;
+        width: 100%;
+        max-width: 1360px;
+        max-height: 100%;
+        aspect-ratio: 16 / 9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: 100%;
+        background-color: var(--bg-field);
+        border: 1px solid var(--border-subtle);
+        touch-action: none;
+        cursor: crosshair;
+      }
+
+      .overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background-color: var(--scrim);
+        z-index: 20;
+      }
+
+      .overlay[hidden] {
+        display: none;
+      }
+
+      .modal {
+        width: 100%;
+        max-width: 360px;
+        padding: 32px;
+        background-color: var(--bg-hud);
+        border: 1px solid var(--border-strong);
+        text-align: center;
+      }
+
+      .modal-heading {
+        margin: 0 0 20px;
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .modal-stat-label {
+        margin: 0 0 4px;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .modal-stat-value {
+        margin: 0 0 28px;
+        font-size: 36px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.025em;
+      }
+
+      .restart-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 144px;
+        min-height: 44px;
+        padding: 10px 24px;
+        border: none;
+        background-color: var(--btn-bg);
+        color: var(--btn-fg);
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 140ms ease, transform 120ms ease;
+      }
+
+      .restart-button:hover {
+        background-color: var(--btn-hover);
+      }
+
+      .restart-button:active {
+        transform: scale(0.98);
+      }
+
+      .restart-button:focus-visible {
+        outline: 2px solid var(--accent-tower);
+        outline-offset: 3px;
+      }
+
+      @media (max-width: 600px) {
+        .hud {
+          padding: 10px 14px;
+          gap: 10px;
+        }
+
+        .hud-title {
+          font-size: 14px;
+        }
+
+        .hud-metrics {
+          gap: 14px;
+        }
+
+        .hud-stat {
+          gap: 5px;
+        }
+
+        .hud-label {
+          font-size: 11px;
+        }
+
+        .hud-value {
+          font-size: 15px;
+        }
+
+        .stage {
+          padding: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body data-state="playing">
+    <div class="app-shell">
+      <header class="hud" aria-label="Game status">
+        <div class="hud-title">Vector Siege</div>
+        <div class="hud-metrics">
+          <div class="hud-stat">
+            <span class="hud-label">Gold</span>
+            <span id="hud-gold" class="hud-value hud-value--gold" data-testid="hud-gold">50</span>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">Base HP</span>
+            <span id="hud-hp" class="hud-value" data-testid="hud-hp">100</span>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">Time</span>
+            <span id="hud-time" class="hud-value" data-testid="hud-time">00:00</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="stage">
+        <div class="board-frame" id="board-frame">
+          <canvas
+            id="game-canvas"
+            data-testid="game-canvas"
+            width="960"
+            height="540"
+            aria-label="Vector Siege battlefield"
+          ></canvas>
+        </div>
+      </main>
+    </div>
+
+    <div
+      id="game-over-overlay"
+      class="overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="game-over-title"
+      hidden
+    >
+      <div class="modal">
+        <h1 id="game-over-title" class="modal-heading">Base destroyed</h1>
+        <p class="modal-stat-label">Time survived</p>
+        <p id="final-time" class="modal-stat-value" data-testid="final-time">00:00</p>
+        <button id="restart-btn" class="restart-button" type="button" data-start="true">
+          Restart
+        </button>
+      </div>
+    </div>
+
+    <script>
+      (function (root) {
+        'use strict';
+
+        var CONFIG = {
+          WIDTH: 960,
+          HEIGHT: 540,
+          LANE_CENTERS: [136, 270, 404],
+          LANE_HEIGHT: 64,
+          BASE_X: 896,
+          BASE_WIDTH: 52,
+          INITIAL_GOLD: 50,
+          INITIAL_BASE_HP: 100,
+          TOWER_COST: 10,
+          TOWER_RADIUS: 16,
+          TOWER_GAP: 4,
+          TOWER_RANGE: 165,
+          TOWER_DAMAGE: 20,
+          TOWER_COOLDOWN: 0.66,
+          PROJECTILE_SPEED: 460,
+          PROJECTILE_RADIUS: 3.5,
+          ENEMY_RADIUS: 12,
+          ENEMY_BASE_HP: 40,
+          ENEMY_BASE_SPEED: 62,
+          ENEMY_KILL_GOLD: 4,
+          ENEMY_BASE_DAMAGE: 10,
+          FIRST_SPAWN_DELAY: 0.8
+        };
+
+        function formatTime(seconds) {
+          var total = Math.max(0, Math.floor(seconds));
+          var mins = Math.floor(total / 60);
+          var secs = total % 60;
+          var mm = mins < 10 ? '0' + mins : String(mins);
+          var ss = secs < 10 ? '0' + secs : String(secs);
+          return mm + ':' + ss;
+        }
+
+        function getDifficultyAt(elapsed) {
+          var t = Math.max(0, elapsed);
+          var hp = CONFIG.ENEMY_BASE_HP * (1 + 0.032 * t + 0.00045 * t * t);
+          var speed = CONFIG.ENEMY_BASE_SPEED + 0.85 * t;
+          var spawnInterval = Math.max(0.28, 1.85 / (1 + 0.022 * t));
+          return {
+            hp: hp,
+            speed: speed,
+            spawnInterval: spawnInterval
+          };
+        }
+
+        function createInitialState() {
+          return {
+            status: 'playing',
+            gold: CONFIG.INITIAL_GOLD,
+            baseHp: CONFIG.INITIAL_BASE_HP,
+            elapsed: 0,
+            spawnTimer: CONFIG.FIRST_SPAWN_DELAY,
+            nextId: 1,
+            towers: [],
+            enemies: [],
+            projectiles: [],
+            effects: [],
+            baseFlashTimer: 0
+          };
+        }
+
+        function canPlaceTower(state, x, y) {
+          if (state.status !== 'playing') {
+            return { valid: false, reason: 'ended' };
+          }
+          if (state.gold < CONFIG.TOWER_COST) {
+            return { valid: false, reason: 'gold' };
+          }
+
+          var r = CONFIG.TOWER_RADIUS;
+          var margin = 8;
+          if (x < r + margin || x > CONFIG.BASE_X - r - 6 || y < r + margin || y > CONFIG.HEIGHT - r - margin) {
+            return { valid: false, reason: 'bounds' };
+          }
+
+          var halfLane = CONFIG.LANE_HEIGHT / 2;
+          for (var i = 0; i < CONFIG.LANE_CENTERS.length; i++) {
+            if (Math.abs(y - CONFIG.LANE_CENTERS[i]) < halfLane + r) {
+              return { valid: false, reason: 'lane' };
+            }
+          }
+
+          var minDist = r * 2 + CONFIG.TOWER_GAP;
+          var minDistSq = minDist * minDist;
+          for (var j = 0; j < state.towers.length; j++) {
+            var dx = x - state.towers[j].x;
+            var dy = y - state.towers[j].y;
+            if (dx * dx + dy * dy < minDistSq) {
+              return { valid: false, reason: 'overlap' };
+            }
+          }
+
+          return { valid: true, reason: 'ok' };
+        }
+
+        function placeTower(state, x, y) {
+          var check = canPlaceTower(state, x, y);
+          if (!check.valid) {
+            return { placed: false, reason: check.reason, tower: null };
+          }
+          state.gold -= CONFIG.TOWER_COST;
+          var tower = {
+            id: state.nextId++,
+            x: x,
+            y: y,
+            angle: 0,
+            cooldown: 0,
+            recoil: 0
+          };
+          state.towers.push(tower);
+          state.effects.push({
+            type: 'ring',
+            x: x,
+            y: y,
+            radius: CONFIG.TOWER_RADIUS,
+            maxRadius: CONFIG.TOWER_RADIUS + 18,
+            age: 0,
+            duration: 0.22,
+            colorKey: 'tower'
+          });
+          return { placed: true, reason: 'ok', tower: tower };
+        }
+
+        function findNearestEnemyInRange(tower, enemies, range) {
+          var best = null;
+          var bestDistSq = range * range;
+          for (var i = 0; i < enemies.length; i++) {
+            var enemy = enemies[i];
+            if (enemy.hp <= 0) continue;
+            var dx = enemy.x - tower.x;
+            var dy = enemy.y - tower.y;
+            var distSq = dx * dx + dy * dy;
+            if (distSq <= bestDistSq) {
+              bestDistSq = distSq;
+              best = enemy;
+            }
+          }
+          return best;
+        }
+
+        function spawnEnemy(state, rng) {
+          var rand = typeof rng === 'function' ? rng() : Math.random();
+          var laneIndex = Math.min(
+            CONFIG.LANE_CENTERS.length - 1,
+            Math.max(0, Math.floor(rand * CONFIG.LANE_CENTERS.length))
+          );
+          var diff = getDifficultyAt(state.elapsed);
+          var enemy = {
+            id: state.nextId++,
+            lane: laneIndex,
+            x: -CONFIG.ENEMY_RADIUS,
+            y: CONFIG.LANE_CENTERS[laneIndex],
+            hp: diff.hp,
+            maxHp: diff.hp,
+            speed: diff.speed,
+            hitFlash: 0
+          };
+          state.enemies.push(enemy);
+          return enemy;
+        }
+
+        function stepSimulation(state, rawDt, rng) {
+          if (state.status !== 'playing') {
+            return;
+          }
+
+          var dt = Math.min(Math.max(0, rawDt), 0.05);
+          if (dt <= 0) {
+            return;
+          }
+
+          state.elapsed += dt;
+
+          if (state.baseFlashTimer > 0) {
+            state.baseFlashTimer = Math.max(0, state.baseFlashTimer - dt);
+          }
+
+          state.spawnTimer -= dt;
+          while (state.spawnTimer <= 0) {
+            spawnEnemy(state, rng);
+            state.spawnTimer += getDifficultyAt(state.elapsed).spawnInterval;
+          }
+
+          var i;
+          for (i = 0; i < state.towers.length; i++) {
+            var tower = state.towers[i];
+            if (tower.cooldown > 0) {
+              tower.cooldown = Math.max(0, tower.cooldown - dt);
+            }
+            if (tower.recoil > 0) {
+              tower.recoil = Math.max(0, tower.recoil - dt * 6);
+            }
+            var target = findNearestEnemyInRange(tower, state.enemies, CONFIG.TOWER_RANGE);
+            if (target) {
+              tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x);
+              if (tower.cooldown <= 0) {
+                tower.cooldown = CONFIG.TOWER_COOLDOWN;
+                tower.recoil = 1;
+                var barrelLen = CONFIG.TOWER_RADIUS - 1;
+                state.projectiles.push({
+                  id: state.nextId++,
+                  x: tower.x + Math.cos(tower.angle) * barrelLen,
+                  y: tower.y + Math.sin(tower.angle) * barrelLen,
+                  targetId: target.id,
+                  lastX: target.x,
+                  lastY: target.y,
+                  speed: CONFIG.PROJECTILE_SPEED,
+                  damage: CONFIG.TOWER_DAMAGE
+                });
+              }
+            }
+          }
+
+          var enemyById = Object.create(null);
+          for (i = 0; i < state.enemies.length; i++) {
+            enemyById[state.enemies[i].id] = state.enemies[i];
+          }
+
+          var nextProjectiles = [];
+          for (i = 0; i < state.projectiles.length; i++) {
+            var p = state.projectiles[i];
+            var tgt = enemyById[p.targetId];
+            if (tgt && tgt.hp > 0) {
+              p.lastX = tgt.x;
+              p.lastY = tgt.y;
+            }
+            var dx = p.lastX - p.x;
+            var dy = p.lastY - p.y;
+            var dist = Math.hypot(dx, dy);
+            var step = p.speed * dt;
+            var hitThreshold = tgt && tgt.hp > 0 ? CONFIG.ENEMY_RADIUS : 4;
+
+            if (dist <= step + hitThreshold) {
+              if (tgt && tgt.hp > 0) {
+                tgt.hp -= p.damage;
+                tgt.hitFlash = 0.08;
+                if (tgt.hp <= 0) {
+                  state.gold += CONFIG.ENEMY_KILL_GOLD;
+                  state.effects.push({
+                    type: 'ring',
+                    x: tgt.x,
+                    y: tgt.y,
+                    radius: CONFIG.ENEMY_RADIUS,
+                    maxRadius: CONFIG.ENEMY_RADIUS + 16,
+                    age: 0,
+                    duration: 0.2,
+                    colorKey: 'enemy'
+                  });
+                }
+              }
+            } else {
+              p.x += (dx / dist) * step;
+              p.y += (dy / dist) * step;
+              nextProjectiles.push(p);
+            }
+          }
+          state.projectiles = nextProjectiles;
+
+          var nextEnemies = [];
+          for (i = 0; i < state.enemies.length; i++) {
+            var enemy = state.enemies[i];
+            if (enemy.hp <= 0) {
+              continue;
+            }
+            if (enemy.hitFlash > 0) {
+              enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+            }
+            enemy.x += enemy.speed * dt;
+            if (enemy.x + CONFIG.ENEMY_RADIUS >= CONFIG.BASE_X) {
+              state.baseHp = Math.max(0, state.baseHp - CONFIG.ENEMY_BASE_DAMAGE);
+              state.baseFlashTimer = 0.14;
+              state.effects.push({
+                type: 'ring',
+                x: CONFIG.BASE_X,
+                y: enemy.y,
+                radius: 8,
+                maxRadius: 24,
+                age: 0,
+                duration: 0.24,
+                colorKey: 'danger'
+              });
+              if (state.baseHp <= 0) {
+                state.status = 'gameover';
+              }
+            } else {
+              nextEnemies.push(enemy);
+            }
+          }
+          state.enemies = nextEnemies;
+
+          var nextEffects = [];
+          for (i = 0; i < state.effects.length; i++) {
+            var fx = state.effects[i];
+            fx.age += dt;
+            if (fx.age < fx.duration) {
+              nextEffects.push(fx);
+            }
+          }
+          state.effects = nextEffects;
+        }
+
+        var VectorSiegeEngine = {
+          CONFIG: CONFIG,
+          formatTime: formatTime,
+          getDifficultyAt: getDifficultyAt,
+          createInitialState: createInitialState,
+          canPlaceTower: canPlaceTower,
+          placeTower: placeTower,
+          findNearestEnemyInRange: findNearestEnemyInRange,
+          spawnEnemy: spawnEnemy,
+          stepSimulation: stepSimulation
+        };
+
+        if (typeof module !== 'undefined' && module.exports) {
+          module.exports = VectorSiegeEngine;
+        }
+        root.VectorSiegeEngine = VectorSiegeEngine;
+
+        if (typeof document === 'undefined' || !document.getElementById('game-canvas')) {
+          return;
+        }
+
+        var canvas = document.getElementById('game-canvas');
+        var ctx = canvas.getContext('2d');
+        var boardFrame = document.getElementById('board-frame');
+        var hudGold = document.getElementById('hud-gold');
+        var hudHp = document.getElementById('hud-hp');
+        var hudTime = document.getElementById('hud-time');
+        var overlay = document.getElementById('game-over-overlay');
+        var finalTimeEl = document.getElementById('final-time');
+        var restartBtn = document.getElementById('restart-btn');
+
+        var state = createInitialState();
+        var pointer = { active: false, x: 0, y: 0 };
+        var palette = {};
+        var lastRenderedGold = null;
+        var lastRenderedHp = null;
+        var lastRenderedTime = '';
+        var lastRenderedStatus = '';
+
+        function readPalette() {
+          var styles = getComputedStyle(document.documentElement);
+          palette = {
+            bgField: styles.getPropertyValue('--bg-field').trim() || '#fafaf7',
+            laneBg: styles.getPropertyValue('--lane-bg').trim() || '#e9e9e2',
+            laneBorder: styles.getPropertyValue('--lane-border').trim() || '#d0d0c6',
+            gridTick: styles.getPropertyValue('--grid-tick').trim() || 'rgba(20,20,24,0.08)',
+            textPrimary: styles.getPropertyValue('--text-primary').trim() || '#141418',
+            textMuted: styles.getPropertyValue('--text-muted').trim() || '#5c5c66',
+            tower: styles.getPropertyValue('--accent-tower').trim() || '#1d4ed8',
+            towerInner: styles.getPropertyValue('--accent-tower-inner').trim() || '#eff6ff',
+            enemy: styles.getPropertyValue('--accent-enemy').trim() || '#dc2626',
+            danger: styles.getPropertyValue('--accent-danger').trim() || '#dc2626',
+            projectile: styles.getPropertyValue('--accent-projectile').trim() || '#1e3a8a',
+            baseFill: styles.getPropertyValue('--base-fill').trim() || '#18181b',
+            baseBorder: styles.getPropertyValue('--base-border').trim() || '#18181b',
+            baseHpFill: styles.getPropertyValue('--base-hp-fill').trim() || '#2563eb',
+            baseHpTrack: styles.getPropertyValue('--base-hp-track').trim() || '#3f3f46'
+          };
+        }
+
+        function resizeCanvas() {
+          var rect = boardFrame.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          var aspect = CONFIG.WIDTH / CONFIG.HEIGHT;
+          var cssW = rect.width;
+          var cssH = rect.width / aspect;
+          if (cssH > rect.height) {
+            cssH = rect.height;
+            cssW = cssH * aspect;
+          }
+          canvas.style.width = Math.floor(cssW) + 'px';
+          canvas.style.height = Math.floor(cssH) + 'px';
+          var dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.round(CONFIG.WIDTH * dpr);
+          canvas.height = Math.round(CONFIG.HEIGHT * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function clientToWorld(clientX, clientY) {
+          var rect = canvas.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) {
+            return { x: -1, y: -1 };
+          }
+          return {
+            x: ((clientX - rect.left) / rect.width) * CONFIG.WIDTH,
+            y: ((clientY - rect.top) / rect.height) * CONFIG.HEIGHT
+          };
+        }
+
+        function syncHud() {
+          if (state.gold !== lastRenderedGold) {
+            hudGold.textContent = String(state.gold);
+            lastRenderedGold = state.gold;
+          }
+          if (state.baseHp !== lastRenderedHp) {
+            hudHp.textContent = String(state.baseHp);
+            hudHp.classList.toggle('hud-value--danger', state.baseHp <= 30);
+            lastRenderedHp = state.baseHp;
+          }
+          var formatted = formatTime(state.elapsed);
+          if (formatted !== lastRenderedTime) {
+            hudTime.textContent = formatted;
+            lastRenderedTime = formatted;
+          }
+          if (state.status !== lastRenderedStatus) {
+            document.body.dataset.state = state.status;
+            if (state.status === 'gameover') {
+              finalTimeEl.textContent = formatTime(state.elapsed);
+              overlay.hidden = false;
+              restartBtn.focus();
+            } else {
+              overlay.hidden = true;
+            }
+            lastRenderedStatus = state.status;
+          }
+        }
+
+        function render() {
+          var W = CONFIG.WIDTH;
+          var H = CONFIG.HEIGHT;
+
+          ctx.fillStyle = palette.bgField;
+          ctx.fillRect(0, 0, W, H);
+
+          // Subtle geometric drafting crosshairs in buildable space
+          ctx.strokeStyle = palette.gridTick;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (var gx = 40; gx < CONFIG.BASE_X - 20; gx += 60) {
+            for (var gy = 40; gy < H - 20; gy += 60) {
+              ctx.moveTo(gx - 3, gy);
+              ctx.lineTo(gx + 3, gy);
+              ctx.moveTo(gx, gy - 3);
+              ctx.lineTo(gx, gy + 3);
+            }
+          }
+          ctx.stroke();
+
+          // 3 horizontal lanes
+          var halfLane = CONFIG.LANE_HEIGHT / 2;
+          for (var i = 0; i < CONFIG.LANE_CENTERS.length; i++) {
+            var cy = CONFIG.LANE_CENTERS[i];
+            var topY = cy - halfLane;
+            ctx.fillStyle = palette.laneBg;
+            ctx.fillRect(0, topY, CONFIG.BASE_X, CONFIG.LANE_HEIGHT);
+
+            ctx.strokeStyle = palette.laneBorder;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, topY + 0.5);
+            ctx.lineTo(CONFIG.BASE_X, topY + 0.5);
+            ctx.moveTo(0, topY + CONFIG.LANE_HEIGHT - 0.5);
+            ctx.lineTo(CONFIG.BASE_X, topY + CONFIG.LANE_HEIGHT - 0.5);
+            ctx.stroke();
+
+            // Minimal geometric entry chevron at left edge
+            ctx.fillStyle = palette.laneBorder;
+            ctx.beginPath();
+            ctx.moveTo(10, cy - 6);
+            ctx.lineTo(18, cy);
+            ctx.lineTo(10, cy + 6);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Base on the right edge
+          var baseTop = CONFIG.LANE_CENTERS[0] - halfLane - 12;
+          var baseBottom = CONFIG.LANE_CENTERS[2] + halfLane + 12;
+          var baseHeight = baseBottom - baseTop;
+          ctx.fillStyle = state.baseFlashTimer > 0 ? palette.danger : palette.baseFill;
+          ctx.fillRect(CONFIG.BASE_X, baseTop, CONFIG.BASE_WIDTH, baseHeight);
+          ctx.strokeStyle = state.baseFlashTimer > 0 ? palette.danger : palette.baseBorder;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(CONFIG.BASE_X + 0.75, baseTop + 0.75, CONFIG.BASE_WIDTH - 1.5, baseHeight - 1.5);
+
+          // Lane docks on base
+          ctx.fillStyle = palette.laneBg;
+          for (i = 0; i < CONFIG.LANE_CENTERS.length; i++) {
+            ctx.fillRect(CONFIG.BASE_X, CONFIG.LANE_CENTERS[i] - 10, 6, 20);
+          }
+
+          // Vertical HP meter inside base
+          var hpRatio = Math.max(0, Math.min(1, state.baseHp / CONFIG.INITIAL_BASE_HP));
+          var barX = CONFIG.BASE_X + 20;
+          var barY = baseTop + 18;
+          var barW = 12;
+          var barH = baseHeight - 36;
+          ctx.fillStyle = palette.baseHpTrack;
+          ctx.fillRect(barX, barY, barW, barH);
+          var filledH = barH * hpRatio;
+          ctx.fillStyle = hpRatio <= 0.3 ? palette.danger : palette.baseHpFill;
+          ctx.fillRect(barX, barY + (barH - filledH), barW, filledH);
+
+          // Placement preview ghost
+          if (pointer.active && state.status === 'playing') {
+            var check = canPlaceTower(state, pointer.x, pointer.y);
+            ctx.save();
+            ctx.translate(pointer.x, pointer.y);
+
+            // Range indicator
+            ctx.beginPath();
+            ctx.arc(0, 0, CONFIG.TOWER_RANGE, 0, Math.PI * 2);
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = check.valid ? palette.tower : palette.danger;
+            ctx.globalAlpha = check.valid ? 0.35 : 0.25;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Tower ghost silhouette
+            ctx.globalAlpha = check.valid ? 0.5 : 0.4;
+            ctx.strokeStyle = check.valid ? palette.tower : palette.danger;
+            ctx.lineWidth = 2;
+            var r = CONFIG.TOWER_RADIUS;
+            ctx.strokeRect(-r, -r, r * 2, r * 2);
+
+            if (!check.valid) {
+              ctx.beginPath();
+              ctx.moveTo(-6, -6);
+              ctx.lineTo(6, 6);
+              ctx.moveTo(6, -6);
+              ctx.lineTo(-6, 6);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          // Towers
+          for (i = 0; i < state.towers.length; i++) {
+            var tower = state.towers[i];
+            var tr = CONFIG.TOWER_RADIUS;
+            ctx.save();
+            ctx.translate(tower.x, tower.y);
+
+            // Flat square base
+            ctx.fillStyle = palette.tower;
+            ctx.fillRect(-tr, -tr, tr * 2, tr * 2);
+
+            // Inner turret disc
+            ctx.fillStyle = palette.towerInner;
+            ctx.beginPath();
+            ctx.arc(0, 0, tr * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rotating geometric barrel with subtle recoil
+            ctx.rotate(tower.angle);
+            var recoilOffset = -tower.recoil * 3;
+            ctx.fillStyle = palette.towerInner;
+            ctx.fillRect(recoilOffset, -2.5, tr + 3, 5);
+            ctx.fillStyle = palette.tower;
+            ctx.fillRect(recoilOffset + 2, -1.5, tr + 1, 3);
+            ctx.restore();
+          }
+
+          // Enemies (plain flat circles)
+          for (i = 0; i < state.enemies.length; i++) {
+            var enemy = state.enemies[i];
+            ctx.beginPath();
+            ctx.arc(enemy.x, enemy.y, CONFIG.ENEMY_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : palette.enemy;
+            ctx.fill();
+            if (enemy.hitFlash > 0) {
+              ctx.strokeStyle = palette.enemy;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            if (enemy.hp < enemy.maxHp) {
+              var ratio = Math.max(0, enemy.hp / enemy.maxHp);
+              var hw = CONFIG.ENEMY_RADIUS * 2;
+              var hx = enemy.x - CONFIG.ENEMY_RADIUS;
+              var hy = enemy.y + CONFIG.ENEMY_RADIUS + 5;
+              ctx.fillStyle = palette.laneBorder;
+              ctx.fillRect(hx, hy, hw, 2.5);
+              ctx.fillStyle = palette.enemy;
+              ctx.fillRect(hx, hy, hw * ratio, 2.5);
+            }
+          }
+
+          // Projectiles
+          ctx.fillStyle = palette.projectile;
+          for (i = 0; i < state.projectiles.length; i++) {
+            var p = state.projectiles[i];
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, CONFIG.PROJECTILE_RADIUS, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Flat geometric pulse effects
+          for (i = 0; i < state.effects.length; i++) {
+            var fx = state.effects[i];
+            var progress = fx.age / fx.duration;
+            var currentRadius = fx.radius + (fx.maxRadius - fx.radius) * progress;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - progress);
+            ctx.strokeStyle = palette[fx.colorKey] || palette.textPrimary;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(fx.x, fx.y, currentRadius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        function handleRestart() {
+          state = createInitialState();
+          lastRenderedGold = null;
+          lastRenderedHp = null;
+          lastRenderedTime = '';
+          lastRenderedStatus = '';
+          syncHud();
+          render();
+        }
+
+        canvas.addEventListener('pointermove', function (e) {
+          if (e.pointerType === 'touch') {
+            pointer.active = false;
+            return;
+          }
+          var pt = clientToWorld(e.clientX, e.clientY);
+          pointer.active = true;
+          pointer.x = pt.x;
+          pointer.y = pt.y;
+        });
+
+        canvas.addEventListener('pointerleave', function () {
+          pointer.active = false;
+        });
+
+        canvas.addEventListener('pointerdown', function (e) {
+          if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') {
+            return;
+          }
+          var pt = clientToWorld(e.clientX, e.clientY);
+          if (e.pointerType !== 'touch') {
+            pointer.active = true;
+            pointer.x = pt.x;
+            pointer.y = pt.y;
+          }
+          var res = placeTower(state, pt.x, pt.y);
+          if (!res.placed && state.status === 'playing') {
+            state.effects.push({
+              type: 'ring',
+              x: pt.x,
+              y: pt.y,
+              radius: 4,
+              maxRadius: 16,
+              age: 0,
+              duration: 0.2,
+              colorKey: 'danger'
+            });
+          }
+          syncHud();
+        });
+
+        restartBtn.addEventListener('click', handleRestart);
+
+        window.addEventListener('resize', resizeCanvas);
+        if (typeof ResizeObserver !== 'undefined') {
+          var resizeObs = new ResizeObserver(function () {
+            resizeCanvas();
+          });
+          resizeObs.observe(boardFrame);
+        }
+        if (window.matchMedia) {
+          var darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+          if (darkMq.addEventListener) {
+            darkMq.addEventListener('change', readPalette);
+          } else if (darkMq.addListener) {
+            darkMq.addListener(readPalette);
+          }
+        }
+
+        readPalette();
+        resizeCanvas();
+        syncHud();
+        render();
+
+        var lastTimestamp = 0;
+        function tick(timestamp) {
+          if (!lastTimestamp) {
+            lastTimestamp = timestamp;
+          }
+          var dt = (timestamp - lastTimestamp) / 1000;
+          lastTimestamp = timestamp;
+          stepSimulation(state, dt, Math.random);
+          syncHud();
+          render();
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      })(typeof window !== 'undefined' ? window : globalThis);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Vector Siege",
+  "description": "A minimalist geometric endless tower defense game built in plain HTML, CSS, and JavaScript.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
