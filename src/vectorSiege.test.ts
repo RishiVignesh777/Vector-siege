@@ -4,6 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
+interface TowerSpec {
+  id: string;
+  label: string;
+  cost: number;
+  cooldown: number;
+  damage: number;
+  projectileRadius: number;
+}
+
 interface Engine {
   CONFIG: {
     WIDTH: number;
@@ -21,11 +30,17 @@ interface Engine {
     ENEMY_KILL_GOLD: number;
     ENEMY_BASE_DAMAGE: number;
   };
+  TOWER_TYPES: {
+    rapid: TowerSpec;
+    heavy: TowerSpec;
+  };
+  getTowerSpec: (typeId: string) => TowerSpec;
   formatTime: (seconds: number) => string;
   getDifficultyAt: (elapsed: number) => { hp: number; speed: number; spawnInterval: number };
   createInitialState: () => any;
-  canPlaceTower: (state: any, x: number, y: number) => { valid: boolean; reason: string };
-  placeTower: (state: any, x: number, y: number) => { placed: boolean; reason: string; tower: any };
+  setSelectedTowerType: (state: any, typeId: string) => string;
+  canPlaceTower: (state: any, x: number, y: number, typeId?: string) => { valid: boolean; reason: string };
+  placeTower: (state: any, x: number, y: number, typeId?: string) => { placed: boolean; reason: string; tower: any };
   findNearestEnemyInRange: (tower: any, enemies: any[], range: number) => any;
   spawnEnemy: (state: any, rng?: () => number) => any;
   stepSimulation: (state: any, dt: number, rng?: () => number) => void;
@@ -63,8 +78,9 @@ test('initial state matches Vector Siege v1 spec', () => {
   assert.equal(state.gold, 50);
   assert.equal(state.baseHp, 100);
   assert.equal(state.elapsed, 0);
+  assert.equal(state.selectedTowerType, 'rapid');
   assert.equal(engine.CONFIG.LANE_CENTERS.length, 3);
-  assert.equal(engine.CONFIG.TOWER_COST, 10);
+  assert.equal(engine.TOWER_TYPES.rapid.cost, 10);
 });
 
 test('formatTime renders MM:SS cleanly', () => {
@@ -186,4 +202,66 @@ test('enemies reaching base deal damage, are removed, and trigger gameover at 0 
   const frozenElapsed = state.elapsed;
   engine.stepSimulation(state, 0.05, () => 0);
   assert.equal(state.elapsed, frozenElapsed);
+});
+
+test('Rapid and Heavy tower types differ in cost, fire rate, and damage while sharing placement rules', () => {
+  const rapid = engine.TOWER_TYPES.rapid;
+  const heavy = engine.TOWER_TYPES.heavy;
+
+  assert.ok(heavy.cost > rapid.cost, 'Heavy must cost more than Rapid');
+  assert.ok(heavy.cooldown > rapid.cooldown, 'Heavy must fire slower (longer cooldown) than Rapid');
+  assert.ok(heavy.damage > rapid.damage, 'Heavy must deal more damage per hit than Rapid');
+
+  const state = engine.createInitialState();
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+
+  // Switch selection to Heavy
+  assert.equal(engine.setSelectedTowerType(state, 'heavy'), 'heavy');
+  assert.equal(engine.placeTower(state, 300, engine.CONFIG.LANE_CENTERS[0]).placed, false);
+  const firstHeavy = engine.placeTower(state, 300, openY);
+  assert.equal(firstHeavy.placed, true);
+  assert.equal(firstHeavy.tower.type, 'heavy');
+  assert.equal(state.gold, 50 - heavy.cost);
+
+  // Overlapping Heavy tower is rejected identically
+  assert.equal(engine.placeTower(state, 310, openY).reason, 'overlap');
+
+  // Place second Heavy tower (gold drops to 0)
+  assert.equal(engine.placeTower(state, 360, openY).placed, true);
+  assert.equal(state.gold, 0);
+
+  // Switch back to Rapid; still cannot place at 0 gold
+  engine.setSelectedTowerType(state, 'rapid');
+  assert.equal(engine.placeTower(state, 420, openY).reason, 'gold');
+});
+
+test('Heavy tower deals high single-hit damage with slower cooldown while Rapid fires faster', () => {
+  const state = engine.createInitialState();
+  state.spawnTimer = 999;
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+
+  engine.setSelectedTowerType(state, 'heavy');
+  engine.placeTower(state, 300, openY);
+  engine.setSelectedTowerType(state, 'rapid');
+  engine.placeTower(state, 500, openY);
+
+  const enemyA = engine.spawnEnemy(state, () => 0);
+  enemyA.x = 300;
+  enemyA.hp = 200;
+  enemyA.maxHp = 200;
+  enemyA.speed = 0;
+
+  const enemyB = engine.spawnEnemy(state, () => 0);
+  enemyB.x = 500;
+  enemyB.hp = 200;
+  enemyB.maxHp = 200;
+  enemyB.speed = 0;
+
+  // Step 1.0s: Rapid (0.40s cd) fires multiple times (t=0, 0.4, 0.8), Heavy (1.15s cd) fires once (t=0)
+  for (let i = 0; i < 20; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+
+  assert.equal(enemyA.hp, 200 - engine.TOWER_TYPES.heavy.damage);
+  assert.ok(enemyB.hp <= 200 - engine.TOWER_TYPES.rapid.damage * 2);
 });

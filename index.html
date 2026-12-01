@@ -24,6 +24,8 @@
         --accent-gold: #b45309;
         --accent-tower: #1d4ed8;
         --accent-tower-inner: #eff6ff;
+        --accent-heavy: #0f766e;
+        --accent-heavy-inner: #f0fdfa;
         --accent-enemy: #dc2626;
         --accent-danger: #dc2626;
         --accent-projectile: #1e3a8a;
@@ -52,6 +54,8 @@
           --accent-gold: #f59e0b;
           --accent-tower: #3b82f6;
           --accent-tower-inner: #0f172a;
+          --accent-heavy: #14b8a6;
+          --accent-heavy-inner: #042f2e;
           --accent-enemy: #ef4444;
           --accent-danger: #f87171;
           --accent-projectile: #93c5fd;
@@ -111,6 +115,68 @@
         letter-spacing: -0.015em;
         white-space: nowrap;
         flex-shrink: 0;
+      }
+
+      .tower-selector {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px;
+        background-color: var(--bg-app);
+        border: 1px solid var(--border-subtle);
+        gap: 3px;
+      }
+
+      .tower-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 34px;
+        padding: 4px 12px;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .tower-btn:hover {
+        color: var(--text-primary);
+      }
+
+      .tower-btn:focus-visible {
+        outline: 2px solid var(--accent-tower);
+        outline-offset: 1px;
+      }
+
+      .tower-btn[aria-pressed="true"] {
+        background-color: var(--bg-hud);
+        color: var(--text-primary);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
+
+      .tower-swatch {
+        width: 10px;
+        height: 10px;
+        flex-shrink: 0;
+      }
+
+      .tower-swatch--rapid {
+        background-color: var(--accent-tower);
+      }
+
+      .tower-swatch--heavy {
+        background-color: var(--accent-heavy);
+        clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+      }
+
+      .tower-cost {
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--accent-gold);
       }
 
       .hud-metrics {
@@ -255,18 +321,32 @@
         outline-offset: 3px;
       }
 
-      @media (max-width: 600px) {
+      @media (max-width: 720px) {
         .hud {
+          flex-wrap: wrap;
           padding: 10px 14px;
-          gap: 10px;
+          gap: 8px 12px;
         }
 
         .hud-title {
           font-size: 14px;
         }
 
+        .tower-selector {
+          order: 3;
+          width: 100%;
+          justify-content: stretch;
+        }
+
+        .tower-btn {
+          flex: 1 1 50%;
+          justify-content: center;
+          min-height: 40px;
+        }
+
         .hud-metrics {
           gap: 14px;
+          margin-left: auto;
         }
 
         .hud-stat {
@@ -291,6 +371,30 @@
     <div class="app-shell">
       <header class="hud" aria-label="Game status">
         <div class="hud-title">Vector Siege</div>
+        <div class="tower-selector" role="group" aria-label="Tower type">
+          <button
+            id="tower-rapid-btn"
+            class="tower-btn"
+            type="button"
+            data-tower-type="rapid"
+            aria-pressed="true"
+          >
+            <span class="tower-swatch tower-swatch--rapid" aria-hidden="true"></span>
+            <span>Rapid</span>
+            <span class="tower-cost">10</span>
+          </button>
+          <button
+            id="tower-heavy-btn"
+            class="tower-btn"
+            type="button"
+            data-tower-type="heavy"
+            aria-pressed="false"
+          >
+            <span class="tower-swatch tower-swatch--heavy" aria-hidden="true"></span>
+            <span>Heavy</span>
+            <span class="tower-cost">25</span>
+          </button>
+        </div>
         <div class="hud-metrics">
           <div class="hud-stat">
             <span class="hud-label">Gold</span>
@@ -342,6 +446,25 @@
       (function (root) {
         'use strict';
 
+        var TOWER_TYPES = {
+          rapid: {
+            id: 'rapid',
+            label: 'Rapid',
+            cost: 10,
+            cooldown: 0.40,
+            damage: 12,
+            projectileRadius: 3
+          },
+          heavy: {
+            id: 'heavy',
+            label: 'Heavy',
+            cost: 25,
+            cooldown: 1.15,
+            damage: 100,
+            projectileRadius: 5
+          }
+        };
+
         var CONFIG = {
           WIDTH: 960,
           HEIGHT: 540,
@@ -355,8 +478,8 @@
           TOWER_RADIUS: 16,
           TOWER_GAP: 4,
           TOWER_RANGE: 165,
-          TOWER_DAMAGE: 20,
-          TOWER_COOLDOWN: 0.66,
+          TOWER_DAMAGE: 12,
+          TOWER_COOLDOWN: 0.40,
           PROJECTILE_SPEED: 460,
           PROJECTILE_RADIUS: 3.5,
           ENEMY_RADIUS: 12,
@@ -366,6 +489,10 @@
           ENEMY_BASE_DAMAGE: 10,
           FIRST_SPAWN_DELAY: 0.8
         };
+
+        function getTowerSpec(typeId) {
+          return TOWER_TYPES[typeId] || TOWER_TYPES.rapid;
+        }
 
         function formatTime(seconds) {
           var total = Math.max(0, Math.floor(seconds));
@@ -395,6 +522,7 @@
             baseHp: CONFIG.INITIAL_BASE_HP,
             elapsed: 0,
             spawnTimer: CONFIG.FIRST_SPAWN_DELAY,
+            selectedTowerType: 'rapid',
             nextId: 1,
             towers: [],
             enemies: [],
@@ -404,11 +532,19 @@
           };
         }
 
-        function canPlaceTower(state, x, y) {
+        function setSelectedTowerType(state, typeId) {
+          if (TOWER_TYPES[typeId]) {
+            state.selectedTowerType = typeId;
+          }
+          return state.selectedTowerType;
+        }
+
+        function canPlaceTower(state, x, y, typeId) {
           if (state.status !== 'playing') {
             return { valid: false, reason: 'ended' };
           }
-          if (state.gold < CONFIG.TOWER_COST) {
+          var spec = getTowerSpec(typeId || state.selectedTowerType);
+          if (state.gold < spec.cost) {
             return { valid: false, reason: 'gold' };
           }
 
@@ -438,14 +574,17 @@
           return { valid: true, reason: 'ok' };
         }
 
-        function placeTower(state, x, y) {
-          var check = canPlaceTower(state, x, y);
+        function placeTower(state, x, y, typeId) {
+          var chosenType = typeId || state.selectedTowerType || 'rapid';
+          var spec = getTowerSpec(chosenType);
+          var check = canPlaceTower(state, x, y, spec.id);
           if (!check.valid) {
             return { placed: false, reason: check.reason, tower: null };
           }
-          state.gold -= CONFIG.TOWER_COST;
+          state.gold -= spec.cost;
           var tower = {
             id: state.nextId++,
+            type: spec.id,
             x: x,
             y: y,
             angle: 0,
@@ -461,7 +600,7 @@
             maxRadius: CONFIG.TOWER_RADIUS + 18,
             age: 0,
             duration: 0.22,
-            colorKey: 'tower'
+            colorKey: spec.id === 'heavy' ? 'heavy' : 'tower'
           });
           return { placed: true, reason: 'ok', tower: tower };
         }
@@ -529,6 +668,7 @@
           var i;
           for (i = 0; i < state.towers.length; i++) {
             var tower = state.towers[i];
+            var spec = getTowerSpec(tower.type);
             if (tower.cooldown > 0) {
               tower.cooldown = Math.max(0, tower.cooldown - dt);
             }
@@ -539,18 +679,20 @@
             if (target) {
               tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x);
               if (tower.cooldown <= 0) {
-                tower.cooldown = CONFIG.TOWER_COOLDOWN;
+                tower.cooldown = spec.cooldown;
                 tower.recoil = 1;
                 var barrelLen = CONFIG.TOWER_RADIUS - 1;
                 state.projectiles.push({
                   id: state.nextId++,
+                  towerType: spec.id,
                   x: tower.x + Math.cos(tower.angle) * barrelLen,
                   y: tower.y + Math.sin(tower.angle) * barrelLen,
                   targetId: target.id,
                   lastX: target.x,
                   lastY: target.y,
                   speed: CONFIG.PROJECTILE_SPEED,
-                  damage: CONFIG.TOWER_DAMAGE
+                  damage: spec.damage,
+                  radius: spec.projectileRadius
                 });
               }
             }
@@ -646,9 +788,12 @@
 
         var VectorSiegeEngine = {
           CONFIG: CONFIG,
+          TOWER_TYPES: TOWER_TYPES,
+          getTowerSpec: getTowerSpec,
           formatTime: formatTime,
           getDifficultyAt: getDifficultyAt,
           createInitialState: createInitialState,
+          setSelectedTowerType: setSelectedTowerType,
           canPlaceTower: canPlaceTower,
           placeTower: placeTower,
           findNearestEnemyInRange: findNearestEnemyInRange,
@@ -674,6 +819,8 @@
         var overlay = document.getElementById('game-over-overlay');
         var finalTimeEl = document.getElementById('final-time');
         var restartBtn = document.getElementById('restart-btn');
+        var rapidBtn = document.getElementById('tower-rapid-btn');
+        var heavyBtn = document.getElementById('tower-heavy-btn');
 
         var state = createInitialState();
         var pointer = { active: false, x: 0, y: 0 };
@@ -682,6 +829,7 @@
         var lastRenderedHp = null;
         var lastRenderedTime = '';
         var lastRenderedStatus = '';
+        var lastRenderedTowerType = '';
 
         function readPalette() {
           var styles = getComputedStyle(document.documentElement);
@@ -694,6 +842,8 @@
             textMuted: styles.getPropertyValue('--text-muted').trim() || '#5c5c66',
             tower: styles.getPropertyValue('--accent-tower').trim() || '#1d4ed8',
             towerInner: styles.getPropertyValue('--accent-tower-inner').trim() || '#eff6ff',
+            heavy: styles.getPropertyValue('--accent-heavy').trim() || '#0f766e',
+            heavyInner: styles.getPropertyValue('--accent-heavy-inner').trim() || '#f0fdfa',
             enemy: styles.getPropertyValue('--accent-enemy').trim() || '#dc2626',
             danger: styles.getPropertyValue('--accent-danger').trim() || '#dc2626',
             projectile: styles.getPropertyValue('--accent-projectile').trim() || '#1e3a8a',
@@ -747,6 +897,11 @@
           if (formatted !== lastRenderedTime) {
             hudTime.textContent = formatted;
             lastRenderedTime = formatted;
+          }
+          if (state.selectedTowerType !== lastRenderedTowerType) {
+            rapidBtn.setAttribute('aria-pressed', state.selectedTowerType === 'rapid' ? 'true' : 'false');
+            heavyBtn.setAttribute('aria-pressed', state.selectedTowerType === 'heavy' ? 'true' : 'false');
+            lastRenderedTowerType = state.selectedTowerType;
           }
           if (state.status !== lastRenderedStatus) {
             document.body.dataset.state = state.status;
@@ -840,6 +995,10 @@
           // Placement preview ghost
           if (pointer.active && state.status === 'playing') {
             var check = canPlaceTower(state, pointer.x, pointer.y);
+            var isHeavyPreview = state.selectedTowerType === 'heavy';
+            var previewColor = check.valid
+              ? (isHeavyPreview ? palette.heavy : palette.tower)
+              : palette.danger;
             ctx.save();
             ctx.translate(pointer.x, pointer.y);
 
@@ -847,18 +1006,33 @@
             ctx.beginPath();
             ctx.arc(0, 0, CONFIG.TOWER_RANGE, 0, Math.PI * 2);
             ctx.setLineDash([5, 5]);
-            ctx.strokeStyle = check.valid ? palette.tower : palette.danger;
+            ctx.strokeStyle = previewColor;
             ctx.globalAlpha = check.valid ? 0.35 : 0.25;
             ctx.lineWidth = 1.5;
             ctx.stroke();
             ctx.setLineDash([]);
 
             // Tower ghost silhouette
-            ctx.globalAlpha = check.valid ? 0.5 : 0.4;
-            ctx.strokeStyle = check.valid ? palette.tower : palette.danger;
+            ctx.globalAlpha = check.valid ? 0.55 : 0.4;
+            ctx.strokeStyle = previewColor;
             ctx.lineWidth = 2;
             var r = CONFIG.TOWER_RADIUS;
-            ctx.strokeRect(-r, -r, r * 2, r * 2);
+            if (isHeavyPreview) {
+              var c = r * 0.42;
+              ctx.beginPath();
+              ctx.moveTo(-c, -r);
+              ctx.lineTo(c, -r);
+              ctx.lineTo(r, -c);
+              ctx.lineTo(r, c);
+              ctx.lineTo(c, r);
+              ctx.lineTo(-c, r);
+              ctx.lineTo(-r, c);
+              ctx.lineTo(-r, -c);
+              ctx.closePath();
+              ctx.stroke();
+            } else {
+              ctx.strokeRect(-r, -r, r * 2, r * 2);
+            }
 
             if (!check.valid) {
               ctx.beginPath();
@@ -875,26 +1049,58 @@
           for (i = 0; i < state.towers.length; i++) {
             var tower = state.towers[i];
             var tr = CONFIG.TOWER_RADIUS;
+            var isHeavy = tower.type === 'heavy';
+            var fillCol = isHeavy ? palette.heavy : palette.tower;
+            var innerCol = isHeavy ? palette.heavyInner : palette.towerInner;
             ctx.save();
             ctx.translate(tower.x, tower.y);
 
-            // Flat square base
-            ctx.fillStyle = palette.tower;
-            ctx.fillRect(-tr, -tr, tr * 2, tr * 2);
+            if (isHeavy) {
+              // Flat octagonal heavy base
+              var cut = tr * 0.42;
+              ctx.fillStyle = fillCol;
+              ctx.beginPath();
+              ctx.moveTo(-cut, -tr);
+              ctx.lineTo(cut, -tr);
+              ctx.lineTo(tr, -cut);
+              ctx.lineTo(tr, cut);
+              ctx.lineTo(cut, tr);
+              ctx.lineTo(-cut, tr);
+              ctx.lineTo(-tr, cut);
+              ctx.lineTo(-tr, -cut);
+              ctx.closePath();
+              ctx.fill();
 
-            // Inner turret disc
-            ctx.fillStyle = palette.towerInner;
-            ctx.beginPath();
-            ctx.arc(0, 0, tr * 0.5, 0, Math.PI * 2);
-            ctx.fill();
+              // Inner square turret block
+              ctx.fillStyle = innerCol;
+              ctx.fillRect(-tr * 0.42, -tr * 0.42, tr * 0.84, tr * 0.84);
 
-            // Rotating geometric barrel with subtle recoil
-            ctx.rotate(tower.angle);
-            var recoilOffset = -tower.recoil * 3;
-            ctx.fillStyle = palette.towerInner;
-            ctx.fillRect(recoilOffset, -2.5, tr + 3, 5);
-            ctx.fillStyle = palette.tower;
-            ctx.fillRect(recoilOffset + 2, -1.5, tr + 1, 3);
+              // Thick heavy cannon barrel
+              ctx.rotate(tower.angle);
+              var heavyRecoil = -tower.recoil * 4;
+              ctx.fillStyle = innerCol;
+              ctx.fillRect(heavyRecoil, -4.5, tr + 4, 9);
+              ctx.fillStyle = fillCol;
+              ctx.fillRect(heavyRecoil + 2, -3, tr + 2, 6);
+            } else {
+              // Flat square rapid base
+              ctx.fillStyle = fillCol;
+              ctx.fillRect(-tr, -tr, tr * 2, tr * 2);
+
+              // Inner turret disc
+              ctx.fillStyle = innerCol;
+              ctx.beginPath();
+              ctx.arc(0, 0, tr * 0.5, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Slim rotating barrel
+              ctx.rotate(tower.angle);
+              var recoilOffset = -tower.recoil * 3;
+              ctx.fillStyle = innerCol;
+              ctx.fillRect(recoilOffset, -2.5, tr + 3, 5);
+              ctx.fillStyle = fillCol;
+              ctx.fillRect(recoilOffset + 2, -1.5, tr + 1, 3);
+            }
             ctx.restore();
           }
 
@@ -924,11 +1130,11 @@
           }
 
           // Projectiles
-          ctx.fillStyle = palette.projectile;
           for (i = 0; i < state.projectiles.length; i++) {
             var p = state.projectiles[i];
+            ctx.fillStyle = p.towerType === 'heavy' ? palette.heavy : palette.projectile;
             ctx.beginPath();
-            ctx.arc(p.x, p.y, CONFIG.PROJECTILE_RADIUS, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, p.radius || CONFIG.PROJECTILE_RADIUS, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -954,9 +1160,22 @@
           lastRenderedHp = null;
           lastRenderedTime = '';
           lastRenderedStatus = '';
+          lastRenderedTowerType = '';
           syncHud();
           render();
         }
+
+        rapidBtn.addEventListener('click', function () {
+          setSelectedTowerType(state, 'rapid');
+          syncHud();
+          render();
+        });
+
+        heavyBtn.addEventListener('click', function () {
+          setSelectedTowerType(state, 'heavy');
+          syncHud();
+          render();
+        });
 
         canvas.addEventListener('pointermove', function (e) {
           if (e.pointerType === 'touch') {
