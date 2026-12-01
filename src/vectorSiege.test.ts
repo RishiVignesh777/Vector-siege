@@ -14,6 +14,13 @@ interface TowerSpec {
   upgradeCosts: number[];
 }
 
+interface EnemySpec {
+  id: string;
+  hpMult: number;
+  speedMult: number;
+  rewardGold: number;
+}
+
 interface Engine {
   CONFIG: {
     WIDTH: number;
@@ -32,11 +39,17 @@ interface Engine {
     UPGRADE_RANGE_MULT: number;
     ENEMY_RADIUS: number;
     ENEMY_KILL_GOLD: number;
+    ARMORED_UNLOCK_TIME: number;
+    ARMORED_SPAWN_CHANCE: number;
     ENEMY_BASE_DAMAGE: number;
   };
   TOWER_TYPES: {
     rapid: TowerSpec;
     heavy: TowerSpec;
+  };
+  ENEMY_TYPES: {
+    standard: EnemySpec;
+    armored: EnemySpec;
   };
   getTowerSpec: (typeId: string) => TowerSpec;
   getTowerStats: (tower: any) => { damage: number; range: number; cooldown: number; projectileRadius: number };
@@ -50,6 +63,7 @@ interface Engine {
   canPlaceTower: (state: any, x: number, y: number, typeId?: string) => { valid: boolean; reason: string };
   placeTower: (state: any, x: number, y: number, typeId?: string) => { placed: boolean; reason: string; tower: any };
   findNearestEnemyInRange: (tower: any, enemies: any[], range: number) => any;
+  pickEnemyType: (elapsed: number, rng?: () => number) => string;
   spawnEnemy: (state: any, rng?: () => number) => any;
   stepSimulation: (state: any, dt: number, rng?: () => number) => void;
 }
@@ -348,4 +362,45 @@ test('upgraded tower uses increased range and damage in combat simulation', () =
     engine.stepSimulation(state, 0.05, () => 0);
   }
   assert.ok(enemy.hp <= 100 - upgradedStats.damage);
+});
+
+test('armored enemy unlocks at 60s, spawns less often, is tougher and slower, and grants more gold', () => {
+  const unlock = engine.CONFIG.ARMORED_UNLOCK_TIME;
+  assert.equal(unlock, 60);
+  assert.ok(engine.CONFIG.ARMORED_SPAWN_CHANCE < 0.5, 'Armored must spawn less often than standard');
+
+  // Before threshold, always standard regardless of rng
+  assert.equal(engine.pickEnemyType(0, () => 0), 'standard');
+  assert.equal(engine.pickEnemyType(59.9, () => 0), 'standard');
+
+  // After threshold, picks armored when rng < chance and standard otherwise
+  assert.equal(engine.pickEnemyType(60, () => 0.1), 'armored');
+  assert.equal(engine.pickEnemyType(60, () => 0.5), 'standard');
+
+  const state = engine.createInitialState();
+  state.elapsed = 60;
+  state.spawnTimer = 999;
+
+  const armored = engine.spawnEnemy(state, () => 0.05);
+  const standard = engine.spawnEnemy(state, () => 0.6);
+
+  assert.equal(armored.type, 'armored');
+  assert.equal(standard.type, 'standard');
+  assert.ok(armored.hp > standard.hp, 'Armored must have higher HP');
+  assert.ok(armored.speed < standard.speed, 'Armored must move slower');
+  assert.ok(armored.rewardGold > standard.rewardGold, 'Armored must yield more gold');
+
+  // Killing an armored enemy awards armored rewardGold
+  state.enemies = [armored];
+  armored.x = 300;
+  armored.hp = 10;
+  armored.speed = 0;
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+  engine.placeTower(state, 300, openY, 'heavy');
+  const goldBeforeKill = state.gold;
+
+  for (let i = 0; i < 10; i++) {
+    engine.stepSimulation(state, 0.05, () => 0.6);
+  }
+  assert.equal(state.gold, goldBeforeKill + armored.rewardGold);
 });
