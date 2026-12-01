@@ -11,6 +11,7 @@ interface TowerSpec {
   cooldown: number;
   damage: number;
   projectileRadius: number;
+  upgradeCosts: number[];
 }
 
 interface Engine {
@@ -26,6 +27,9 @@ interface Engine {
     TOWER_RADIUS: number;
     TOWER_RANGE: number;
     TOWER_DAMAGE: number;
+    MAX_UPGRADE_LEVEL: number;
+    UPGRADE_DAMAGE_MULT: number;
+    UPGRADE_RANGE_MULT: number;
     ENEMY_RADIUS: number;
     ENEMY_KILL_GOLD: number;
     ENEMY_BASE_DAMAGE: number;
@@ -35,10 +39,14 @@ interface Engine {
     heavy: TowerSpec;
   };
   getTowerSpec: (typeId: string) => TowerSpec;
+  getTowerStats: (tower: any) => { damage: number; range: number; cooldown: number; projectileRadius: number };
+  getUpgradeCost: (tower: any) => number | null;
   formatTime: (seconds: number) => string;
   getDifficultyAt: (elapsed: number) => { hp: number; speed: number; spawnInterval: number };
   createInitialState: () => any;
   setSelectedTowerType: (state: any, typeId: string) => string;
+  findTowerAt: (state: any, x: number, y: number) => any;
+  upgradeTower: (state: any, towerId: number) => { upgraded: boolean; reason: string; tower: any };
   canPlaceTower: (state: any, x: number, y: number, typeId?: string) => { valid: boolean; reason: string };
   placeTower: (state: any, x: number, y: number, typeId?: string) => { placed: boolean; reason: string; tower: any };
   findNearestEnemyInRange: (tower: any, enemies: any[], range: number) => any;
@@ -264,4 +272,80 @@ test('Heavy tower deals high single-hit damage with slower cooldown while Rapid 
 
   assert.equal(enemyA.hp, 200 - engine.TOWER_TYPES.heavy.damage);
   assert.ok(enemyB.hp <= 200 - engine.TOWER_TYPES.rapid.damage * 2);
+});
+
+test('towers can be clicked via findTowerAt and upgraded up to 3 levels with escalating cost', () => {
+  const state = engine.createInitialState();
+  state.gold = 200;
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+  const placed = engine.placeTower(state, 300, openY, 'rapid');
+  assert.equal(placed.placed, true);
+  const tower = placed.tower;
+  assert.equal(tower.level, 0);
+
+  // Hit-testing finds tower near its center and returns null in empty space
+  assert.equal(engine.findTowerAt(state, 305, openY - 4)?.id, tower.id);
+  assert.equal(engine.findTowerAt(state, 400, openY), null);
+
+  const c1 = engine.getUpgradeCost(tower)!;
+  const c2 = engine.TOWER_TYPES.rapid.upgradeCosts[1];
+  const c3 = engine.TOWER_TYPES.rapid.upgradeCosts[2];
+  assert.ok(c1 < c2 && c2 < c3, 'Upgrade cost must strictly increase per level');
+
+  const s0 = engine.getTowerStats(tower);
+  assert.equal(engine.upgradeTower(state, tower.id).upgraded, true);
+  assert.equal(tower.level, 1);
+  const s1 = engine.getTowerStats(tower);
+  assert.ok(s1.damage > s0.damage);
+  assert.ok(s1.range > s0.range);
+
+  assert.equal(engine.upgradeTower(state, tower.id).upgraded, true);
+  assert.equal(tower.level, 2);
+  const s2 = engine.getTowerStats(tower);
+  assert.ok(s2.damage > s1.damage);
+  assert.ok(s2.range > s1.range);
+
+  assert.equal(engine.upgradeTower(state, tower.id).upgraded, true);
+  assert.equal(tower.level, 3);
+  const s3 = engine.getTowerStats(tower);
+  assert.ok(s3.damage > s2.damage);
+  assert.ok(s3.range > s2.range);
+
+  // Level 4 is rejected (capped at 3)
+  assert.equal(engine.getUpgradeCost(tower), null);
+  const capped = engine.upgradeTower(state, tower.id);
+  assert.equal(capped.upgraded, false);
+  assert.equal(capped.reason, 'max_level');
+  assert.equal(tower.level, 3);
+});
+
+test('upgraded tower uses increased range and damage in combat simulation', () => {
+  const state = engine.createInitialState();
+  state.gold = 200;
+  state.spawnTimer = 999;
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+  const tower = engine.placeTower(state, 300, openY, 'rapid').tower;
+
+  // Enemy just outside base range (165), inside upgraded Lv3 range (~232)
+  const enemy = engine.spawnEnemy(state, () => 0);
+  enemy.x = 300 + 185;
+  enemy.y = openY;
+  enemy.hp = 100;
+  enemy.maxHp = 100;
+  enemy.speed = 0;
+
+  // At level 0, tower cannot target enemy at distance 185
+  engine.stepSimulation(state, 0.05, () => 0);
+  assert.equal(state.projectiles.length, 0);
+
+  // Upgrade to level 3 -> range increases so enemy is now targeted and hit for upgraded damage
+  engine.upgradeTower(state, tower.id);
+  engine.upgradeTower(state, tower.id);
+  engine.upgradeTower(state, tower.id);
+  const upgradedStats = engine.getTowerStats(tower);
+
+  for (let i = 0; i < 12; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  assert.ok(enemy.hp <= 100 - upgradedStats.damage);
 });

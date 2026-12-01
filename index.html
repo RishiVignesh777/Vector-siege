@@ -246,6 +246,83 @@
         cursor: crosshair;
       }
 
+      .tower-popover {
+        position: absolute;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 148px;
+        padding: 10px 12px;
+        background-color: var(--bg-hud);
+        border: 1px solid var(--border-strong);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        transform: translate(-50%, 0);
+      }
+
+      .tower-popover[hidden] {
+        display: none;
+      }
+
+      .tower-popover-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .tower-popover-level {
+        font-variant-numeric: tabular-nums;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+
+      .upgrade-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 36px;
+        padding: 6px 10px;
+        border: none;
+        background-color: var(--btn-bg);
+        color: var(--btn-fg);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background-color 140ms ease, opacity 140ms ease;
+      }
+
+      .upgrade-btn:hover:not(:disabled) {
+        background-color: var(--btn-hover);
+      }
+
+      .upgrade-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .upgrade-btn:focus-visible {
+        outline: 2px solid var(--accent-tower);
+        outline-offset: 2px;
+      }
+
+      .upgrade-cost {
+        color: var(--accent-gold);
+      }
+
+      .upgrade-btn:not(:disabled) .upgrade-cost {
+        color: var(--accent-gold);
+      }
+
       .overlay {
         position: fixed;
         inset: 0;
@@ -420,6 +497,22 @@
             height="540"
             aria-label="Vector Siege battlefield"
           ></canvas>
+          <div
+            id="tower-popover"
+            class="tower-popover"
+            role="region"
+            aria-label="Tower upgrade"
+            hidden
+          >
+            <div class="tower-popover-header">
+              <span id="popover-tower-name">Rapid</span>
+              <span id="popover-tower-level" class="tower-popover-level">Lv 0 / 3</span>
+            </div>
+            <button id="upgrade-btn" class="upgrade-btn" type="button">
+              <span id="upgrade-btn-label">Upgrade</span>
+              <span id="upgrade-btn-cost" class="upgrade-cost">10</span>
+            </button>
+          </div>
         </div>
       </main>
     </div>
@@ -453,7 +546,8 @@
             cost: 10,
             cooldown: 0.40,
             damage: 12,
-            projectileRadius: 3
+            projectileRadius: 3,
+            upgradeCosts: [10, 15, 25]
           },
           heavy: {
             id: 'heavy',
@@ -461,7 +555,8 @@
             cost: 25,
             cooldown: 1.15,
             damage: 100,
-            projectileRadius: 5
+            projectileRadius: 5,
+            upgradeCosts: [20, 35, 55]
           }
         };
 
@@ -480,6 +575,9 @@
           TOWER_RANGE: 165,
           TOWER_DAMAGE: 12,
           TOWER_COOLDOWN: 0.40,
+          MAX_UPGRADE_LEVEL: 3,
+          UPGRADE_DAMAGE_MULT: 1.30,
+          UPGRADE_RANGE_MULT: 1.12,
           PROJECTILE_SPEED: 460,
           PROJECTILE_RADIUS: 3.5,
           ENEMY_RADIUS: 12,
@@ -492,6 +590,26 @@
 
         function getTowerSpec(typeId) {
           return TOWER_TYPES[typeId] || TOWER_TYPES.rapid;
+        }
+
+        function getTowerStats(tower) {
+          var spec = getTowerSpec(tower.type);
+          var level = Math.max(0, Math.min(CONFIG.MAX_UPGRADE_LEVEL, tower.level || 0));
+          return {
+            damage: Math.round(spec.damage * Math.pow(CONFIG.UPGRADE_DAMAGE_MULT, level)),
+            range: Math.round(CONFIG.TOWER_RANGE * Math.pow(CONFIG.UPGRADE_RANGE_MULT, level)),
+            cooldown: spec.cooldown,
+            projectileRadius: spec.projectileRadius
+          };
+        }
+
+        function getUpgradeCost(tower) {
+          var level = tower.level || 0;
+          if (level >= CONFIG.MAX_UPGRADE_LEVEL) {
+            return null;
+          }
+          var spec = getTowerSpec(tower.type);
+          return spec.upgradeCosts[level];
         }
 
         function formatTime(seconds) {
@@ -523,6 +641,7 @@
             elapsed: 0,
             spawnTimer: CONFIG.FIRST_SPAWN_DELAY,
             selectedTowerType: 'rapid',
+            selectedTowerId: null,
             nextId: 1,
             towers: [],
             enemies: [],
@@ -536,7 +655,58 @@
           if (TOWER_TYPES[typeId]) {
             state.selectedTowerType = typeId;
           }
+          state.selectedTowerId = null;
           return state.selectedTowerType;
+        }
+
+        function findTowerAt(state, x, y) {
+          var hitRadius = CONFIG.TOWER_RADIUS + 4;
+          var hitRadiusSq = hitRadius * hitRadius;
+          for (var i = 0; i < state.towers.length; i++) {
+            var t = state.towers[i];
+            var dx = x - t.x;
+            var dy = y - t.y;
+            if (dx * dx + dy * dy <= hitRadiusSq) {
+              return t;
+            }
+          }
+          return null;
+        }
+
+        function upgradeTower(state, towerId) {
+          if (state.status !== 'playing') {
+            return { upgraded: false, reason: 'ended', tower: null };
+          }
+          var tower = null;
+          for (var i = 0; i < state.towers.length; i++) {
+            if (state.towers[i].id === towerId) {
+              tower = state.towers[i];
+              break;
+            }
+          }
+          if (!tower) {
+            return { upgraded: false, reason: 'not_found', tower: null };
+          }
+          if ((tower.level || 0) >= CONFIG.MAX_UPGRADE_LEVEL) {
+            return { upgraded: false, reason: 'max_level', tower: tower };
+          }
+          var cost = getUpgradeCost(tower);
+          if (state.gold < cost) {
+            return { upgraded: false, reason: 'gold', tower: tower };
+          }
+          state.gold -= cost;
+          tower.level = (tower.level || 0) + 1;
+          state.effects.push({
+            type: 'ring',
+            x: tower.x,
+            y: tower.y,
+            radius: CONFIG.TOWER_RADIUS,
+            maxRadius: CONFIG.TOWER_RADIUS + 20 + tower.level * 3,
+            age: 0,
+            duration: 0.24,
+            colorKey: 'gold'
+          });
+          return { upgraded: true, reason: 'ok', tower: tower };
         }
 
         function canPlaceTower(state, x, y, typeId) {
@@ -585,6 +755,7 @@
           var tower = {
             id: state.nextId++,
             type: spec.id,
+            level: 0,
             x: x,
             y: y,
             angle: 0,
@@ -668,31 +839,31 @@
           var i;
           for (i = 0; i < state.towers.length; i++) {
             var tower = state.towers[i];
-            var spec = getTowerSpec(tower.type);
+            var stats = getTowerStats(tower);
             if (tower.cooldown > 0) {
               tower.cooldown = Math.max(0, tower.cooldown - dt);
             }
             if (tower.recoil > 0) {
               tower.recoil = Math.max(0, tower.recoil - dt * 6);
             }
-            var target = findNearestEnemyInRange(tower, state.enemies, CONFIG.TOWER_RANGE);
+            var target = findNearestEnemyInRange(tower, state.enemies, stats.range);
             if (target) {
               tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x);
               if (tower.cooldown <= 0) {
-                tower.cooldown = spec.cooldown;
+                tower.cooldown = stats.cooldown;
                 tower.recoil = 1;
                 var barrelLen = CONFIG.TOWER_RADIUS - 1;
                 state.projectiles.push({
                   id: state.nextId++,
-                  towerType: spec.id,
+                  towerType: tower.type || 'rapid',
                   x: tower.x + Math.cos(tower.angle) * barrelLen,
                   y: tower.y + Math.sin(tower.angle) * barrelLen,
                   targetId: target.id,
                   lastX: target.x,
                   lastY: target.y,
                   speed: CONFIG.PROJECTILE_SPEED,
-                  damage: spec.damage,
-                  radius: spec.projectileRadius
+                  damage: stats.damage,
+                  radius: stats.projectileRadius
                 });
               }
             }
@@ -768,6 +939,7 @@
               });
               if (state.baseHp <= 0) {
                 state.status = 'gameover';
+                state.selectedTowerId = null;
               }
             } else {
               nextEnemies.push(enemy);
@@ -790,10 +962,14 @@
           CONFIG: CONFIG,
           TOWER_TYPES: TOWER_TYPES,
           getTowerSpec: getTowerSpec,
+          getTowerStats: getTowerStats,
+          getUpgradeCost: getUpgradeCost,
           formatTime: formatTime,
           getDifficultyAt: getDifficultyAt,
           createInitialState: createInitialState,
           setSelectedTowerType: setSelectedTowerType,
+          findTowerAt: findTowerAt,
+          upgradeTower: upgradeTower,
           canPlaceTower: canPlaceTower,
           placeTower: placeTower,
           findNearestEnemyInRange: findNearestEnemyInRange,
@@ -821,6 +997,12 @@
         var restartBtn = document.getElementById('restart-btn');
         var rapidBtn = document.getElementById('tower-rapid-btn');
         var heavyBtn = document.getElementById('tower-heavy-btn');
+        var popover = document.getElementById('tower-popover');
+        var popoverTowerName = document.getElementById('popover-tower-name');
+        var popoverTowerLevel = document.getElementById('popover-tower-level');
+        var upgradeBtn = document.getElementById('upgrade-btn');
+        var upgradeBtnLabel = document.getElementById('upgrade-btn-label');
+        var upgradeBtnCost = document.getElementById('upgrade-btn-cost');
 
         var state = createInitialState();
         var pointer = { active: false, x: 0, y: 0 };
@@ -830,6 +1012,7 @@
         var lastRenderedTime = '';
         var lastRenderedStatus = '';
         var lastRenderedTowerType = '';
+        var lastPopoverKey = '';
 
         function readPalette() {
           var styles = getComputedStyle(document.documentElement);
@@ -840,6 +1023,7 @@
             gridTick: styles.getPropertyValue('--grid-tick').trim() || 'rgba(20,20,24,0.08)',
             textPrimary: styles.getPropertyValue('--text-primary').trim() || '#141418',
             textMuted: styles.getPropertyValue('--text-muted').trim() || '#5c5c66',
+            gold: styles.getPropertyValue('--accent-gold').trim() || '#b45309',
             tower: styles.getPropertyValue('--accent-tower').trim() || '#1d4ed8',
             towerInner: styles.getPropertyValue('--accent-tower-inner').trim() || '#eff6ff',
             heavy: styles.getPropertyValue('--accent-heavy').trim() || '#0f766e',
@@ -883,6 +1067,70 @@
           };
         }
 
+        function getSelectedTower() {
+          if (state.selectedTowerId == null) return null;
+          for (var i = 0; i < state.towers.length; i++) {
+            if (state.towers[i].id === state.selectedTowerId) {
+              return state.towers[i];
+            }
+          }
+          return null;
+        }
+
+        function positionPopover(tower) {
+          var frameRect = boardFrame.getBoundingClientRect();
+          var canvasRect = canvas.getBoundingClientRect();
+          if (frameRect.width <= 0 || canvasRect.width <= 0) return;
+
+          var offsetX = canvasRect.left - frameRect.left;
+          var offsetY = canvasRect.top - frameRect.top;
+          var px = offsetX + (tower.x / CONFIG.WIDTH) * canvasRect.width;
+          var py = offsetY + (tower.y / CONFIG.HEIGHT) * canvasRect.height;
+
+          var popW = popover.offsetWidth || 156;
+          var popH = popover.offsetHeight || 82;
+          var minX = popW / 2 + 6;
+          var maxX = frameRect.width - popW / 2 - 6;
+          var clampedX = Math.max(minX, Math.min(maxX, px));
+
+          var placeBelow = py - 24 - popH < 6;
+          var topY = placeBelow ? py + 24 : py - 24 - popH;
+          popover.style.left = Math.round(clampedX) + 'px';
+          popover.style.top = Math.round(topY) + 'px';
+        }
+
+        function syncPopover() {
+          var tower = state.status === 'playing' ? getSelectedTower() : null;
+          if (!tower) {
+            if (lastPopoverKey !== 'closed') {
+              popover.hidden = true;
+              lastPopoverKey = 'closed';
+            }
+            return;
+          }
+          var spec = getTowerSpec(tower.type);
+          var level = tower.level || 0;
+          var cost = getUpgradeCost(tower);
+          var canAfford = cost !== null && state.gold >= cost;
+          var key = tower.id + ':' + level + ':' + (cost === null ? 'max' : cost) + ':' + canAfford;
+          if (key !== lastPopoverKey) {
+            popoverTowerName.textContent = spec.label;
+            popoverTowerLevel.textContent = 'Lv ' + level + ' / ' + CONFIG.MAX_UPGRADE_LEVEL;
+            if (cost === null) {
+              upgradeBtnLabel.textContent = 'Max level';
+              upgradeBtnCost.textContent = '';
+              upgradeBtn.disabled = true;
+            } else {
+              upgradeBtnLabel.textContent = 'Upgrade';
+              upgradeBtnCost.textContent = String(cost);
+              upgradeBtn.disabled = !canAfford;
+            }
+            popover.hidden = false;
+            lastPopoverKey = key;
+          }
+          positionPopover(tower);
+        }
+
         function syncHud() {
           if (state.gold !== lastRenderedGold) {
             hudGold.textContent = String(state.gold);
@@ -914,6 +1162,7 @@
             }
             lastRenderedStatus = state.status;
           }
+          syncPopover();
         }
 
         function render() {
@@ -992,8 +1241,38 @@
           ctx.fillStyle = hpRatio <= 0.3 ? palette.danger : palette.baseHpFill;
           ctx.fillRect(barX, barY + (barH - filledH), barW, filledH);
 
-          // Placement preview ghost
-          if (pointer.active && state.status === 'playing') {
+          // Selected tower range indicator
+          var selectedTower = state.status === 'playing' ? getSelectedTower() : null;
+          if (selectedTower) {
+            var selStats = getTowerStats(selectedTower);
+            var selColor = selectedTower.type === 'heavy' ? palette.heavy : palette.tower;
+            ctx.save();
+            ctx.translate(selectedTower.x, selectedTower.y);
+            ctx.beginPath();
+            ctx.arc(0, 0, selStats.range, 0, Math.PI * 2);
+            ctx.strokeStyle = selColor;
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            if ((selectedTower.level || 0) < CONFIG.MAX_UPGRADE_LEVEL) {
+              var nextRange = Math.round(
+                CONFIG.TOWER_RANGE * Math.pow(CONFIG.UPGRADE_RANGE_MULT, (selectedTower.level || 0) + 1)
+              );
+              ctx.beginPath();
+              ctx.arc(0, 0, nextRange, 0, Math.PI * 2);
+              ctx.setLineDash([4, 4]);
+              ctx.strokeStyle = palette.gold;
+              ctx.globalAlpha = 0.35;
+              ctx.lineWidth = 1.25;
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            ctx.restore();
+          }
+
+          // Placement preview ghost (only when no tower upgrade popover is open and not hovering an existing tower)
+          if (pointer.active && state.status === 'playing' && !selectedTower && !findTowerAt(state, pointer.x, pointer.y)) {
             var check = canPlaceTower(state, pointer.x, pointer.y);
             var isHeavyPreview = state.selectedTowerType === 'heavy';
             var previewColor = check.valid
@@ -1049,11 +1328,30 @@
           for (i = 0; i < state.towers.length; i++) {
             var tower = state.towers[i];
             var tr = CONFIG.TOWER_RADIUS;
+            var level = tower.level || 0;
             var isHeavy = tower.type === 'heavy';
             var fillCol = isHeavy ? palette.heavy : palette.tower;
             var innerCol = isHeavy ? palette.heavyInner : palette.towerInner;
+            var isSelected = selectedTower && selectedTower.id === tower.id;
             ctx.save();
             ctx.translate(tower.x, tower.y);
+
+            // Outer level ring that grows in radius and thickness with upgrade level
+            if (level > 0) {
+              ctx.beginPath();
+              ctx.arc(0, 0, tr + 2.5 + level * 1.4, 0, Math.PI * 2);
+              ctx.strokeStyle = palette.gold;
+              ctx.lineWidth = 1.25 + level * 0.45;
+              ctx.stroke();
+            }
+
+            if (isSelected) {
+              ctx.beginPath();
+              ctx.arc(0, 0, tr + 8, 0, Math.PI * 2);
+              ctx.strokeStyle = palette.textPrimary;
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
 
             if (isHeavy) {
               // Flat octagonal heavy base
@@ -1076,12 +1374,14 @@
               ctx.fillRect(-tr * 0.42, -tr * 0.42, tr * 0.84, tr * 0.84);
 
               // Thick heavy cannon barrel
+              ctx.save();
               ctx.rotate(tower.angle);
               var heavyRecoil = -tower.recoil * 4;
               ctx.fillStyle = innerCol;
               ctx.fillRect(heavyRecoil, -4.5, tr + 4, 9);
               ctx.fillStyle = fillCol;
               ctx.fillRect(heavyRecoil + 2, -3, tr + 2, 6);
+              ctx.restore();
             } else {
               // Flat square rapid base
               ctx.fillStyle = fillCol;
@@ -1094,13 +1394,24 @@
               ctx.fill();
 
               // Slim rotating barrel
+              ctx.save();
               ctx.rotate(tower.angle);
               var recoilOffset = -tower.recoil * 3;
               ctx.fillStyle = innerCol;
               ctx.fillRect(recoilOffset, -2.5, tr + 3, 5);
               ctx.fillStyle = fillCol;
               ctx.fillRect(recoilOffset + 2, -1.5, tr + 1, 3);
+              ctx.restore();
             }
+
+            // Center dot that grows with upgrade level (0 = none, 1..3 = growing gold dot)
+            if (level > 0) {
+              ctx.fillStyle = palette.gold;
+              ctx.beginPath();
+              ctx.arc(0, 0, 1.8 + level * 1.0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
             ctx.restore();
           }
 
@@ -1161,6 +1472,7 @@
           lastRenderedTime = '';
           lastRenderedStatus = '';
           lastRenderedTowerType = '';
+          lastPopoverKey = '';
           syncHud();
           render();
         }
@@ -1177,6 +1489,14 @@
           render();
         });
 
+        upgradeBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (state.selectedTowerId == null) return;
+          upgradeTower(state, state.selectedTowerId);
+          syncHud();
+          render();
+        });
+
         canvas.addEventListener('pointermove', function (e) {
           if (e.pointerType === 'touch') {
             pointer.active = false;
@@ -1186,10 +1506,12 @@
           pointer.active = true;
           pointer.x = pt.x;
           pointer.y = pt.y;
+          canvas.style.cursor = findTowerAt(state, pt.x, pt.y) ? 'pointer' : 'crosshair';
         });
 
         canvas.addEventListener('pointerleave', function () {
           pointer.active = false;
+          canvas.style.cursor = 'crosshair';
         });
 
         canvas.addEventListener('pointerdown', function (e) {
@@ -1202,6 +1524,23 @@
             pointer.x = pt.x;
             pointer.y = pt.y;
           }
+
+          var existingTower = findTowerAt(state, pt.x, pt.y);
+          if (existingTower) {
+            state.selectedTowerId =
+              state.selectedTowerId === existingTower.id ? null : existingTower.id;
+            syncHud();
+            render();
+            return;
+          }
+
+          if (state.selectedTowerId !== null) {
+            state.selectedTowerId = null;
+            syncHud();
+            render();
+            return;
+          }
+
           var res = placeTower(state, pt.x, pt.y);
           if (!res.placed && state.status === 'playing') {
             state.effects.push({
