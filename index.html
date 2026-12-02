@@ -24,6 +24,8 @@
         --accent-gold: #b45309;
         --accent-tower: #1d4ed8;
         --accent-tower-inner: #eff6ff;
+        --accent-splash: #6d28d9;
+        --accent-splash-inner: #f5f3ff;
         --accent-heavy: #0f766e;
         --accent-heavy-inner: #f0fdfa;
         --accent-enemy: #dc2626;
@@ -56,6 +58,8 @@
           --accent-gold: #f59e0b;
           --accent-tower: #3b82f6;
           --accent-tower-inner: #0f172a;
+          --accent-splash: #8b5cf6;
+          --accent-splash-inner: #1e1b4b;
           --accent-heavy: #14b8a6;
           --accent-heavy-inner: #042f2e;
           --accent-enemy: #ef4444;
@@ -170,6 +174,11 @@
 
       .tower-swatch--rapid {
         background-color: var(--accent-tower);
+      }
+
+      .tower-swatch--splash {
+        background-color: var(--accent-splash);
+        clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
       }
 
       .tower-swatch--heavy {
@@ -420,9 +429,10 @@
         }
 
         .tower-btn {
-          flex: 1 1 50%;
+          flex: 1 1 0;
           justify-content: center;
           min-height: 40px;
+          padding: 4px 8px;
         }
 
         .hud-metrics {
@@ -463,6 +473,17 @@
             <span class="tower-swatch tower-swatch--rapid" aria-hidden="true"></span>
             <span>Rapid</span>
             <span class="tower-cost">10</span>
+          </button>
+          <button
+            id="tower-splash-btn"
+            class="tower-btn"
+            type="button"
+            data-tower-type="splash"
+            aria-pressed="false"
+          >
+            <span class="tower-swatch tower-swatch--splash" aria-hidden="true"></span>
+            <span>Splash</span>
+            <span class="tower-cost">18</span>
           </button>
           <button
             id="tower-heavy-btn"
@@ -550,8 +571,21 @@
             cost: 10,
             cooldown: 0.40,
             damage: 12,
+            splashRadius: 0,
+            splashRatio: 0,
             projectileRadius: 3,
             upgradeCosts: [10, 15, 25]
+          },
+          splash: {
+            id: 'splash',
+            label: 'Splash',
+            cost: 18,
+            cooldown: 0.85,
+            damage: 30,
+            splashRadius: 56,
+            splashRatio: 0.5,
+            projectileRadius: 4,
+            upgradeCosts: [14, 22, 36]
           },
           heavy: {
             id: 'heavy',
@@ -559,6 +593,8 @@
             cost: 25,
             cooldown: 1.15,
             damage: 100,
+            splashRadius: 0,
+            splashRatio: 0,
             projectileRadius: 5,
             upgradeCosts: [20, 35, 55]
           }
@@ -616,8 +652,11 @@
         function getTowerStats(tower) {
           var spec = getTowerSpec(tower.type);
           var level = Math.max(0, Math.min(CONFIG.MAX_UPGRADE_LEVEL, tower.level || 0));
+          var damage = Math.round(spec.damage * Math.pow(CONFIG.UPGRADE_DAMAGE_MULT, level));
           return {
-            damage: Math.round(spec.damage * Math.pow(CONFIG.UPGRADE_DAMAGE_MULT, level)),
+            damage: damage,
+            splashDamage: spec.splashRadius > 0 ? Math.round(damage * spec.splashRatio) : 0,
+            splashRadius: spec.splashRadius,
             range: Math.round(CONFIG.TOWER_RANGE * Math.pow(CONFIG.UPGRADE_RANGE_MULT, level)),
             cooldown: spec.cooldown,
             projectileRadius: spec.projectileRadius
@@ -792,7 +831,7 @@
             maxRadius: CONFIG.TOWER_RADIUS + 18,
             age: 0,
             duration: 0.22,
-            colorKey: spec.id === 'heavy' ? 'heavy' : 'tower'
+            colorKey: spec.id === 'heavy' ? 'heavy' : (spec.id === 'splash' ? 'splash' : 'tower')
           });
           return { placed: true, reason: 'ok', tower: tower };
         }
@@ -898,6 +937,8 @@
                   lastY: target.y,
                   speed: CONFIG.PROJECTILE_SPEED,
                   damage: stats.damage,
+                  splashDamage: stats.splashDamage,
+                  splashRadius: stats.splashRadius,
                   radius: stats.projectileRadius
                 });
               }
@@ -907,6 +948,25 @@
           var enemyById = Object.create(null);
           for (i = 0; i < state.enemies.length; i++) {
             enemyById[state.enemies[i].id] = state.enemies[i];
+          }
+
+          function applyEnemyDamage(enemyObj, amount) {
+            if (!enemyObj || enemyObj.hp <= 0 || amount <= 0) return;
+            enemyObj.hp -= amount;
+            enemyObj.hitFlash = 0.08;
+            if (enemyObj.hp <= 0) {
+              state.gold += enemyObj.rewardGold || CONFIG.ENEMY_KILL_GOLD;
+              state.effects.push({
+                type: 'ring',
+                x: enemyObj.x,
+                y: enemyObj.y,
+                radius: CONFIG.ENEMY_RADIUS,
+                maxRadius: CONFIG.ENEMY_RADIUS + (enemyObj.type === 'armored' ? 20 : 16),
+                age: 0,
+                duration: 0.2,
+                colorKey: enemyObj.type === 'armored' ? 'armored' : 'enemy'
+              });
+            }
           }
 
           var nextProjectiles = [];
@@ -924,22 +984,33 @@
             var hitThreshold = tgt && tgt.hp > 0 ? CONFIG.ENEMY_RADIUS : 4;
 
             if (dist <= step + hitThreshold) {
+              var impactX = tgt && tgt.hp > 0 ? tgt.x : p.lastX;
+              var impactY = tgt && tgt.hp > 0 ? tgt.y : p.lastY;
+              var primaryId = tgt && tgt.hp > 0 ? tgt.id : -1;
               if (tgt && tgt.hp > 0) {
-                tgt.hp -= p.damage;
-                tgt.hitFlash = 0.08;
-                if (tgt.hp <= 0) {
-                  state.gold += tgt.rewardGold || CONFIG.ENEMY_KILL_GOLD;
-                  state.effects.push({
-                    type: 'ring',
-                    x: tgt.x,
-                    y: tgt.y,
-                    radius: CONFIG.ENEMY_RADIUS,
-                    maxRadius: CONFIG.ENEMY_RADIUS + (tgt.type === 'armored' ? 20 : 16),
-                    age: 0,
-                    duration: 0.2,
-                    colorKey: tgt.type === 'armored' ? 'armored' : 'enemy'
-                  });
+                applyEnemyDamage(tgt, p.damage);
+              }
+              if (p.splashRadius > 0 && p.splashDamage > 0) {
+                var splashRadSq = p.splashRadius * p.splashRadius;
+                for (var j = 0; j < state.enemies.length; j++) {
+                  var other = state.enemies[j];
+                  if (other.id === primaryId || other.hp <= 0) continue;
+                  var sdx = other.x - impactX;
+                  var sdy = other.y - impactY;
+                  if (sdx * sdx + sdy * sdy <= splashRadSq) {
+                    applyEnemyDamage(other, p.splashDamage);
+                  }
                 }
+                state.effects.push({
+                  type: 'ring',
+                  x: impactX,
+                  y: impactY,
+                  radius: 6,
+                  maxRadius: p.splashRadius,
+                  age: 0,
+                  duration: 0.22,
+                  colorKey: 'splash'
+                });
               }
             } else {
               p.x += (dx / dist) * step;
@@ -1033,6 +1104,7 @@
         var finalTimeEl = document.getElementById('final-time');
         var restartBtn = document.getElementById('restart-btn');
         var rapidBtn = document.getElementById('tower-rapid-btn');
+        var splashBtn = document.getElementById('tower-splash-btn');
         var heavyBtn = document.getElementById('tower-heavy-btn');
         var popover = document.getElementById('tower-popover');
         var popoverTowerName = document.getElementById('popover-tower-name');
@@ -1063,6 +1135,8 @@
             gold: styles.getPropertyValue('--accent-gold').trim() || '#b45309',
             tower: styles.getPropertyValue('--accent-tower').trim() || '#1d4ed8',
             towerInner: styles.getPropertyValue('--accent-tower-inner').trim() || '#eff6ff',
+            splash: styles.getPropertyValue('--accent-splash').trim() || '#6d28d9',
+            splashInner: styles.getPropertyValue('--accent-splash-inner').trim() || '#f5f3ff',
             heavy: styles.getPropertyValue('--accent-heavy').trim() || '#0f766e',
             heavyInner: styles.getPropertyValue('--accent-heavy-inner').trim() || '#f0fdfa',
             enemy: styles.getPropertyValue('--accent-enemy').trim() || '#dc2626',
@@ -1075,6 +1149,16 @@
             baseHpFill: styles.getPropertyValue('--base-hp-fill').trim() || '#2563eb',
             baseHpTrack: styles.getPropertyValue('--base-hp-track').trim() || '#3f3f46'
           };
+        }
+
+        function getTowerColors(typeId) {
+          if (typeId === 'heavy') {
+            return { fill: palette.heavy, inner: palette.heavyInner };
+          }
+          if (typeId === 'splash') {
+            return { fill: palette.splash, inner: palette.splashInner };
+          }
+          return { fill: palette.tower, inner: palette.towerInner };
         }
 
         function resizeCanvas() {
@@ -1187,6 +1271,7 @@
           }
           if (state.selectedTowerType !== lastRenderedTowerType) {
             rapidBtn.setAttribute('aria-pressed', state.selectedTowerType === 'rapid' ? 'true' : 'false');
+            splashBtn.setAttribute('aria-pressed', state.selectedTowerType === 'splash' ? 'true' : 'false');
             heavyBtn.setAttribute('aria-pressed', state.selectedTowerType === 'heavy' ? 'true' : 'false');
             lastRenderedTowerType = state.selectedTowerType;
           }
@@ -1284,7 +1369,7 @@
           var selectedTower = state.status === 'playing' ? getSelectedTower() : null;
           if (selectedTower) {
             var selStats = getTowerStats(selectedTower);
-            var selColor = selectedTower.type === 'heavy' ? palette.heavy : palette.tower;
+            var selColor = getTowerColors(selectedTower.type).fill;
             ctx.save();
             ctx.translate(selectedTower.x, selectedTower.y);
             ctx.beginPath();
@@ -1313,10 +1398,8 @@
           // Placement preview ghost (only when no tower upgrade popover is open and not hovering an existing tower)
           if (pointer.active && state.status === 'playing' && !selectedTower && !findTowerAt(state, pointer.x, pointer.y)) {
             var check = canPlaceTower(state, pointer.x, pointer.y);
-            var isHeavyPreview = state.selectedTowerType === 'heavy';
-            var previewColor = check.valid
-              ? (isHeavyPreview ? palette.heavy : palette.tower)
-              : palette.danger;
+            var previewType = state.selectedTowerType;
+            var previewColor = check.valid ? getTowerColors(previewType).fill : palette.danger;
             ctx.save();
             ctx.translate(pointer.x, pointer.y);
 
@@ -1335,7 +1418,7 @@
             ctx.strokeStyle = previewColor;
             ctx.lineWidth = 2;
             var r = CONFIG.TOWER_RADIUS;
-            if (isHeavyPreview) {
+            if (previewType === 'heavy') {
               var c = r * 0.42;
               ctx.beginPath();
               ctx.moveTo(-c, -r);
@@ -1346,6 +1429,15 @@
               ctx.lineTo(-c, r);
               ctx.lineTo(-r, c);
               ctx.lineTo(-r, -c);
+              ctx.closePath();
+              ctx.stroke();
+            } else if (previewType === 'splash') {
+              var dr = r * 1.12;
+              ctx.beginPath();
+              ctx.moveTo(0, -dr);
+              ctx.lineTo(dr, 0);
+              ctx.lineTo(0, dr);
+              ctx.lineTo(-dr, 0);
               ctx.closePath();
               ctx.stroke();
             } else {
@@ -1368,9 +1460,10 @@
             var tower = state.towers[i];
             var tr = CONFIG.TOWER_RADIUS;
             var level = tower.level || 0;
-            var isHeavy = tower.type === 'heavy';
-            var fillCol = isHeavy ? palette.heavy : palette.tower;
-            var innerCol = isHeavy ? palette.heavyInner : palette.towerInner;
+            var tType = tower.type || 'rapid';
+            var cols = getTowerColors(tType);
+            var fillCol = cols.fill;
+            var innerCol = cols.inner;
             var isSelected = selectedTower && selectedTower.id === tower.id;
             ctx.save();
             ctx.translate(tower.x, tower.y);
@@ -1392,7 +1485,7 @@
               ctx.stroke();
             }
 
-            if (isHeavy) {
+            if (tType === 'heavy') {
               // Flat octagonal heavy base
               var cut = tr * 0.42;
               ctx.fillStyle = fillCol;
@@ -1420,6 +1513,33 @@
               ctx.fillRect(heavyRecoil, -4.5, tr + 4, 9);
               ctx.fillStyle = fillCol;
               ctx.fillRect(heavyRecoil + 2, -3, tr + 2, 6);
+              ctx.restore();
+            } else if (tType === 'splash') {
+              // Flat diamond splash launcher base
+              var td = tr * 1.12;
+              ctx.fillStyle = fillCol;
+              ctx.beginPath();
+              ctx.moveTo(0, -td);
+              ctx.lineTo(td, 0);
+              ctx.lineTo(0, td);
+              ctx.lineTo(-td, 0);
+              ctx.closePath();
+              ctx.fill();
+
+              // Inner mortar ring
+              ctx.fillStyle = innerCol;
+              ctx.beginPath();
+              ctx.arc(0, 0, tr * 0.46, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Flared mortar barrel
+              ctx.save();
+              ctx.rotate(tower.angle);
+              var splashRecoil = -tower.recoil * 3.5;
+              ctx.fillStyle = innerCol;
+              ctx.fillRect(splashRecoil, -3.5, tr + 2, 7);
+              ctx.fillStyle = fillCol;
+              ctx.fillRect(splashRecoil + 2, -2, tr, 4);
               ctx.restore();
             } else {
               // Flat square rapid base
@@ -1488,7 +1608,10 @@
           // Projectiles
           for (i = 0; i < state.projectiles.length; i++) {
             var p = state.projectiles[i];
-            ctx.fillStyle = p.towerType === 'heavy' ? palette.heavy : palette.projectile;
+            ctx.fillStyle =
+              p.towerType === 'heavy'
+                ? palette.heavy
+                : (p.towerType === 'splash' ? palette.splash : palette.projectile);
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.radius || CONFIG.PROJECTILE_RADIUS, 0, Math.PI * 2);
             ctx.fill();
@@ -1524,6 +1647,12 @@
 
         rapidBtn.addEventListener('click', function () {
           setSelectedTowerType(state, 'rapid');
+          syncHud();
+          render();
+        });
+
+        splashBtn.addEventListener('click', function () {
+          setSelectedTowerType(state, 'splash');
           syncHud();
           render();
         });

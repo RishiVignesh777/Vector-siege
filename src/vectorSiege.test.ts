@@ -10,6 +10,8 @@ interface TowerSpec {
   cost: number;
   cooldown: number;
   damage: number;
+  splashRadius: number;
+  splashRatio: number;
   projectileRadius: number;
   upgradeCosts: number[];
 }
@@ -45,6 +47,7 @@ interface Engine {
   };
   TOWER_TYPES: {
     rapid: TowerSpec;
+    splash: TowerSpec;
     heavy: TowerSpec;
   };
   ENEMY_TYPES: {
@@ -52,7 +55,14 @@ interface Engine {
     armored: EnemySpec;
   };
   getTowerSpec: (typeId: string) => TowerSpec;
-  getTowerStats: (tower: any) => { damage: number; range: number; cooldown: number; projectileRadius: number };
+  getTowerStats: (tower: any) => {
+    damage: number;
+    splashDamage: number;
+    splashRadius: number;
+    range: number;
+    cooldown: number;
+    projectileRadius: number;
+  };
   getUpgradeCost: (tower: any) => number | null;
   formatTime: (seconds: number) => string;
   getDifficultyAt: (elapsed: number) => { hp: number; speed: number; spawnInterval: number };
@@ -403,4 +413,58 @@ test('armored enemy unlocks at 60s, spawns less often, is tougher and slower, an
     engine.stepSimulation(state, 0.05, () => 0.6);
   }
   assert.equal(state.gold, goldBeforeKill + armored.rewardGold);
+});
+
+test('Splash tower is mid-cost, lower single-target than Heavy, and damages clustered enemies within radius', () => {
+  const rapid = engine.TOWER_TYPES.rapid;
+  const splash = engine.TOWER_TYPES.splash;
+  const heavy = engine.TOWER_TYPES.heavy;
+
+  assert.ok(splash.cost > rapid.cost && splash.cost < heavy.cost, 'Splash must be mid-cost');
+  assert.ok(splash.damage > rapid.damage && splash.damage < heavy.damage, 'Splash primary damage < Heavy');
+  assert.ok(splash.cooldown > rapid.cooldown && splash.cooldown < heavy.cooldown, 'Splash cooldown between Rapid and Heavy');
+  assert.ok(splash.splashRadius > 0 && splash.splashRadius < 100);
+
+  const state = engine.createInitialState();
+  state.spawnTimer = 999;
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+
+  assert.equal(engine.setSelectedTowerType(state, 'splash'), 'splash');
+  // Lane placement still rejected identically
+  assert.equal(engine.placeTower(state, 300, engine.CONFIG.LANE_CENTERS[0]).reason, 'lane');
+
+  const placed = engine.placeTower(state, 300, openY);
+  assert.equal(placed.placed, true);
+  assert.equal(placed.tower.type, 'splash');
+  assert.equal(state.gold, 50 - splash.cost);
+
+  // Cluster of enemies in lane 0: primary nearest tower, clustered nearby, and one outside splash radius
+  const primary = engine.spawnEnemy(state, () => 0);
+  primary.x = 300;
+  primary.hp = 100;
+  primary.maxHp = 100;
+  primary.speed = 0;
+
+  const clustered = engine.spawnEnemy(state, () => 0);
+  clustered.x = 300 + 30;
+  clustered.hp = 100;
+  clustered.maxHp = 100;
+  clustered.speed = 0;
+
+  const outside = engine.spawnEnemy(state, () => 0);
+  outside.x = 300 + splash.splashRadius + 20;
+  outside.hp = 100;
+  outside.maxHp = 100;
+  outside.speed = 0;
+
+  // Step until first Splash projectile impacts (cooldown starts at 0)
+  for (let i = 0; i < 12; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+
+  const stats = engine.getTowerStats(placed.tower);
+  assert.equal(primary.hp, 100 - stats.damage, 'Primary enemy takes full damage');
+  assert.equal(clustered.hp, 100 - stats.splashDamage, 'Clustered enemy within radius takes splash damage');
+  assert.ok(stats.splashDamage > 0 && stats.splashDamage < stats.damage, 'Splash damage is smaller than primary');
+  assert.equal(outside.hp, 100, 'Enemy outside splash radius takes no damage');
 });
