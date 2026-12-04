@@ -12,6 +12,8 @@ interface TowerSpec {
   damage: number;
   splashRadius: number;
   splashRatio: number;
+  slowAmount: number;
+  slowDuration: number;
   projectileRadius: number;
   upgradeCosts: number[];
 }
@@ -47,6 +49,7 @@ interface Engine {
   };
   TOWER_TYPES: {
     rapid: TowerSpec;
+    frost: TowerSpec;
     splash: TowerSpec;
     heavy: TowerSpec;
   };
@@ -59,6 +62,8 @@ interface Engine {
     damage: number;
     splashDamage: number;
     splashRadius: number;
+    slowAmount: number;
+    slowDuration: number;
     range: number;
     cooldown: number;
     projectileRadius: number;
@@ -467,4 +472,73 @@ test('Splash tower is mid-cost, lower single-target than Heavy, and damages clus
   assert.equal(clustered.hp, 100 - stats.splashDamage, 'Clustered enemy within radius takes splash damage');
   assert.ok(stats.splashDamage > 0 && stats.splashDamage < stats.damage, 'Splash damage is smaller than primary');
   assert.equal(outside.hp, 100, 'Enemy outside splash radius takes no damage');
+});
+
+test('Frost tower applies capped ~40% slow that refreshes on hit, expires, and shares placement rules', () => {
+  const frost = engine.TOWER_TYPES.frost;
+  assert.ok(frost.damage <= 5, 'Frost should deal little to no direct damage');
+  assert.equal(frost.slowAmount, 0.4);
+  assert.ok(frost.slowDuration >= 2 && frost.slowDuration <= 5);
+
+  const state = engine.createInitialState();
+  state.gold = 200;
+  state.spawnTimer = 999;
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+
+  assert.equal(engine.setSelectedTowerType(state, 'frost'), 'frost');
+  assert.equal(engine.placeTower(state, 300, engine.CONFIG.LANE_CENTERS[0]).reason, 'lane');
+
+  // Place two Frost towers near each other to verify slow doesn't stack beyond cap
+  const f1 = engine.placeTower(state, 300, openY);
+  const f2 = engine.placeTower(state, 350, openY);
+  assert.equal(f1.placed, true);
+  assert.equal(f2.placed, true);
+  assert.equal(f1.tower.type, 'frost');
+
+  // Spawn an armored-HP dummy enemy on lane 0 with base speed 100
+  const enemy = engine.spawnEnemy(state, () => 0);
+  enemy.x = 280;
+  enemy.hp = 500;
+  enemy.maxHp = 500;
+  enemy.speed = 100;
+
+  // Step until both Frost projectiles hit
+  for (let i = 0; i < 12; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+
+  assert.equal(enemy.slowAmount, 0.4, 'Slow must cap at 40% even with multiple Frost hits');
+  assert.ok(enemy.slowTimer > 2.0, 'Slow timer should be active');
+
+  // Measure distance traveled over 0.5s while slowed (remove Frost towers first to avoid re-hitting)
+  state.towers = [];
+  const xStart = enemy.x;
+  for (let i = 0; i < 10; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  const slowedDist = enemy.x - xStart;
+  // 100 * (1 - 0.4) * 0.5 = 30px
+  assert.ok(Math.abs(slowedDist - 30) < 0.01, `Expected 30px traveled while 40% slowed, got ${slowedDist}`);
+
+  // Place a Frost tower back and hit enemy again after timer partially decays -> timer refreshes
+  engine.placeTower(state, enemy.x + 20, openY, 'frost');
+  const timerBeforeRefresh = enemy.slowTimer;
+  for (let i = 0; i < 10; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  assert.ok(enemy.slowTimer > timerBeforeRefresh, 'Repeat Frost hit must refresh slow duration');
+
+  // Remove towers and let slow expire completely -> speed returns to 100%
+  state.towers = [];
+  for (let i = 0; i < 70; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  assert.equal(enemy.slowTimer, 0);
+  assert.equal(enemy.slowAmount, 0);
+  const xFullStart = enemy.x;
+  for (let i = 0; i < 10; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  const fullDist = enemy.x - xFullStart;
+  assert.ok(Math.abs(fullDist - 50) < 0.01, `Expected 50px traveled after slow expired, got ${fullDist}`);
 });

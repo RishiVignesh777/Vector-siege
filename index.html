@@ -24,6 +24,8 @@
         --accent-gold: #b45309;
         --accent-tower: #1d4ed8;
         --accent-tower-inner: #eff6ff;
+        --accent-frost: #0284c7;
+        --accent-frost-inner: #f0f9ff;
         --accent-splash: #6d28d9;
         --accent-splash-inner: #f5f3ff;
         --accent-heavy: #0f766e;
@@ -58,6 +60,8 @@
           --accent-gold: #f59e0b;
           --accent-tower: #3b82f6;
           --accent-tower-inner: #0f172a;
+          --accent-frost: #38bdf8;
+          --accent-frost-inner: #082f49;
           --accent-splash: #8b5cf6;
           --accent-splash-inner: #1e1b4b;
           --accent-heavy: #14b8a6;
@@ -174,6 +178,11 @@
 
       .tower-swatch--rapid {
         background-color: var(--accent-tower);
+      }
+
+      .tower-swatch--frost {
+        background-color: var(--accent-frost);
+        clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
       }
 
       .tower-swatch--splash {
@@ -431,8 +440,10 @@
         .tower-btn {
           flex: 1 1 0;
           justify-content: center;
+          gap: 4px;
           min-height: 40px;
-          padding: 4px 8px;
+          padding: 4px 4px;
+          font-size: 12px;
         }
 
         .hud-metrics {
@@ -473,6 +484,17 @@
             <span class="tower-swatch tower-swatch--rapid" aria-hidden="true"></span>
             <span>Rapid</span>
             <span class="tower-cost">10</span>
+          </button>
+          <button
+            id="tower-frost-btn"
+            class="tower-btn"
+            type="button"
+            data-tower-type="frost"
+            aria-pressed="false"
+          >
+            <span class="tower-swatch tower-swatch--frost" aria-hidden="true"></span>
+            <span>Frost</span>
+            <span class="tower-cost">14</span>
           </button>
           <button
             id="tower-splash-btn"
@@ -573,8 +595,23 @@
             damage: 12,
             splashRadius: 0,
             splashRatio: 0,
+            slowAmount: 0,
+            slowDuration: 0,
             projectileRadius: 3,
             upgradeCosts: [10, 15, 25]
+          },
+          frost: {
+            id: 'frost',
+            label: 'Frost',
+            cost: 14,
+            cooldown: 0.70,
+            damage: 2,
+            splashRadius: 0,
+            splashRatio: 0,
+            slowAmount: 0.40,
+            slowDuration: 3.0,
+            projectileRadius: 4,
+            upgradeCosts: [12, 20, 32]
           },
           splash: {
             id: 'splash',
@@ -584,6 +621,8 @@
             damage: 30,
             splashRadius: 56,
             splashRatio: 0.5,
+            slowAmount: 0,
+            slowDuration: 0,
             projectileRadius: 4,
             upgradeCosts: [14, 22, 36]
           },
@@ -595,6 +634,8 @@
             damage: 100,
             splashRadius: 0,
             splashRatio: 0,
+            slowAmount: 0,
+            slowDuration: 0,
             projectileRadius: 5,
             upgradeCosts: [20, 35, 55]
           }
@@ -657,6 +698,8 @@
             damage: damage,
             splashDamage: spec.splashRadius > 0 ? Math.round(damage * spec.splashRatio) : 0,
             splashRadius: spec.splashRadius,
+            slowAmount: spec.slowAmount || 0,
+            slowDuration: spec.slowDuration || 0,
             range: Math.round(CONFIG.TOWER_RANGE * Math.pow(CONFIG.UPGRADE_RANGE_MULT, level)),
             cooldown: spec.cooldown,
             projectileRadius: spec.projectileRadius
@@ -831,7 +874,10 @@
             maxRadius: CONFIG.TOWER_RADIUS + 18,
             age: 0,
             duration: 0.22,
-            colorKey: spec.id === 'heavy' ? 'heavy' : (spec.id === 'splash' ? 'splash' : 'tower')
+            colorKey:
+              spec.id === 'heavy'
+                ? 'heavy'
+                : (spec.id === 'splash' ? 'splash' : (spec.id === 'frost' ? 'frost' : 'tower'))
           });
           return { placed: true, reason: 'ok', tower: tower };
         }
@@ -881,6 +927,8 @@
             hp: hp,
             maxHp: hp,
             speed: speed,
+            slowAmount: 0,
+            slowTimer: 0,
             rewardGold: enemySpec.rewardGold,
             hitFlash: 0
           };
@@ -939,6 +987,8 @@
                   damage: stats.damage,
                   splashDamage: stats.splashDamage,
                   splashRadius: stats.splashRadius,
+                  slowAmount: stats.slowAmount,
+                  slowDuration: stats.slowDuration,
                   radius: stats.projectileRadius
                 });
               }
@@ -969,6 +1019,23 @@
             }
           }
 
+          function applyEnemySlow(enemyObj, slowAmount, slowDuration) {
+            if (!enemyObj || enemyObj.hp <= 0 || slowAmount <= 0 || slowDuration <= 0) return;
+            var cap = 0.40;
+            enemyObj.slowAmount = Math.min(cap, Math.max(enemyObj.slowAmount || 0, slowAmount));
+            enemyObj.slowTimer = Math.max(enemyObj.slowTimer || 0, slowDuration);
+            state.effects.push({
+              type: 'ring',
+              x: enemyObj.x,
+              y: enemyObj.y,
+              radius: 6,
+              maxRadius: CONFIG.ENEMY_RADIUS + 8,
+              age: 0,
+              duration: 0.2,
+              colorKey: 'frost'
+            });
+          }
+
           var nextProjectiles = [];
           for (i = 0; i < state.projectiles.length; i++) {
             var p = state.projectiles[i];
@@ -989,6 +1056,9 @@
               var primaryId = tgt && tgt.hp > 0 ? tgt.id : -1;
               if (tgt && tgt.hp > 0) {
                 applyEnemyDamage(tgt, p.damage);
+                if (p.slowAmount > 0 && p.slowDuration > 0 && tgt.hp > 0) {
+                  applyEnemySlow(tgt, p.slowAmount, p.slowDuration);
+                }
               }
               if (p.splashRadius > 0 && p.splashDamage > 0) {
                 var splashRadSq = p.splashRadius * p.splashRadius;
@@ -1029,7 +1099,15 @@
             if (enemy.hitFlash > 0) {
               enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
             }
-            enemy.x += enemy.speed * dt;
+            var moveSpeed = enemy.speed;
+            if (enemy.slowTimer > 0) {
+              moveSpeed = enemy.speed * (1 - Math.min(0.40, enemy.slowAmount || 0));
+              enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
+              if (enemy.slowTimer <= 0) {
+                enemy.slowAmount = 0;
+              }
+            }
+            enemy.x += moveSpeed * dt;
             if (enemy.x + CONFIG.ENEMY_RADIUS >= CONFIG.BASE_X) {
               state.baseHp = Math.max(0, state.baseHp - CONFIG.ENEMY_BASE_DAMAGE);
               state.baseFlashTimer = 0.14;
@@ -1104,6 +1182,7 @@
         var finalTimeEl = document.getElementById('final-time');
         var restartBtn = document.getElementById('restart-btn');
         var rapidBtn = document.getElementById('tower-rapid-btn');
+        var frostBtn = document.getElementById('tower-frost-btn');
         var splashBtn = document.getElementById('tower-splash-btn');
         var heavyBtn = document.getElementById('tower-heavy-btn');
         var popover = document.getElementById('tower-popover');
@@ -1135,6 +1214,8 @@
             gold: styles.getPropertyValue('--accent-gold').trim() || '#b45309',
             tower: styles.getPropertyValue('--accent-tower').trim() || '#1d4ed8',
             towerInner: styles.getPropertyValue('--accent-tower-inner').trim() || '#eff6ff',
+            frost: styles.getPropertyValue('--accent-frost').trim() || '#0284c7',
+            frostInner: styles.getPropertyValue('--accent-frost-inner').trim() || '#f0f9ff',
             splash: styles.getPropertyValue('--accent-splash').trim() || '#6d28d9',
             splashInner: styles.getPropertyValue('--accent-splash-inner').trim() || '#f5f3ff',
             heavy: styles.getPropertyValue('--accent-heavy').trim() || '#0f766e',
@@ -1157,6 +1238,9 @@
           }
           if (typeId === 'splash') {
             return { fill: palette.splash, inner: palette.splashInner };
+          }
+          if (typeId === 'frost') {
+            return { fill: palette.frost, inner: palette.frostInner };
           }
           return { fill: palette.tower, inner: palette.towerInner };
         }
@@ -1271,6 +1355,7 @@
           }
           if (state.selectedTowerType !== lastRenderedTowerType) {
             rapidBtn.setAttribute('aria-pressed', state.selectedTowerType === 'rapid' ? 'true' : 'false');
+            frostBtn.setAttribute('aria-pressed', state.selectedTowerType === 'frost' ? 'true' : 'false');
             splashBtn.setAttribute('aria-pressed', state.selectedTowerType === 'splash' ? 'true' : 'false');
             heavyBtn.setAttribute('aria-pressed', state.selectedTowerType === 'heavy' ? 'true' : 'false');
             lastRenderedTowerType = state.selectedTowerType;
@@ -1440,6 +1525,18 @@
               ctx.lineTo(-dr, 0);
               ctx.closePath();
               ctx.stroke();
+            } else if (previewType === 'frost') {
+              var hr = r * 1.06;
+              ctx.beginPath();
+              for (var hi = 0; hi < 6; hi++) {
+                var ha = -Math.PI / 2 + (hi * Math.PI) / 3;
+                var hx = Math.cos(ha) * hr;
+                var hy = Math.sin(ha) * hr;
+                if (hi === 0) ctx.moveTo(hx, hy);
+                else ctx.lineTo(hx, hy);
+              }
+              ctx.closePath();
+              ctx.stroke();
             } else {
               ctx.strokeRect(-r, -r, r * 2, r * 2);
             }
@@ -1513,6 +1610,44 @@
               ctx.fillRect(heavyRecoil, -4.5, tr + 4, 9);
               ctx.fillStyle = fillCol;
               ctx.fillRect(heavyRecoil + 2, -3, tr + 2, 6);
+              ctx.restore();
+            } else if (tType === 'frost') {
+              // Flat hexagon frost emitter base
+              var fhr = tr * 1.06;
+              ctx.fillStyle = fillCol;
+              ctx.beginPath();
+              for (var fhi = 0; fhi < 6; fhi++) {
+                var fha = -Math.PI / 2 + (fhi * Math.PI) / 3;
+                var fhx = Math.cos(fha) * fhr;
+                var fhy = Math.sin(fha) * fhr;
+                if (fhi === 0) ctx.moveTo(fhx, fhy);
+                else ctx.lineTo(fhx, fhy);
+              }
+              ctx.closePath();
+              ctx.fill();
+
+              // Inner crystal hexagon
+              var fihr = tr * 0.48;
+              ctx.fillStyle = innerCol;
+              ctx.beginPath();
+              for (var fihi = 0; fihi < 6; fihi++) {
+                var fiha = -Math.PI / 2 + (fihi * Math.PI) / 3;
+                var fihx = Math.cos(fiha) * fihr;
+                var fihy = Math.sin(fiha) * fihr;
+                if (fihi === 0) ctx.moveTo(fihx, fihy);
+                else ctx.lineTo(fihx, fihy);
+              }
+              ctx.closePath();
+              ctx.fill();
+
+              // Frost beam nozzle
+              ctx.save();
+              ctx.rotate(tower.angle);
+              var frostRecoil = -tower.recoil * 3;
+              ctx.fillStyle = innerCol;
+              ctx.fillRect(frostRecoil, -3, tr + 2, 6);
+              ctx.fillStyle = fillCol;
+              ctx.fillRect(frostRecoil + 2, -1.75, tr, 3.5);
               ctx.restore();
             } else if (tType === 'splash') {
               // Flat diamond splash launcher base
@@ -1593,6 +1728,14 @@
               ctx.stroke();
             }
 
+            if (enemy.slowTimer > 0) {
+              ctx.beginPath();
+              ctx.arc(enemy.x, enemy.y, CONFIG.ENEMY_RADIUS + 3.5, 0, Math.PI * 2);
+              ctx.strokeStyle = palette.frost;
+              ctx.lineWidth = 1.75;
+              ctx.stroke();
+            }
+
             if (enemy.hp < enemy.maxHp) {
               var ratio = Math.max(0, enemy.hp / enemy.maxHp);
               var hw = CONFIG.ENEMY_RADIUS * 2;
@@ -1611,7 +1754,9 @@
             ctx.fillStyle =
               p.towerType === 'heavy'
                 ? palette.heavy
-                : (p.towerType === 'splash' ? palette.splash : palette.projectile);
+                : (p.towerType === 'splash'
+                  ? palette.splash
+                  : (p.towerType === 'frost' ? palette.frost : palette.projectile));
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.radius || CONFIG.PROJECTILE_RADIUS, 0, Math.PI * 2);
             ctx.fill();
@@ -1647,6 +1792,12 @@
 
         rapidBtn.addEventListener('click', function () {
           setSelectedTowerType(state, 'rapid');
+          syncHud();
+          render();
+        });
+
+        frostBtn.addEventListener('click', function () {
+          setSelectedTowerType(state, 'frost');
           syncHud();
           render();
         });
