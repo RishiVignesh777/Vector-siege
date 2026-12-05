@@ -25,6 +25,15 @@ interface EnemySpec {
   rewardGold: number;
 }
 
+interface AbilitySpec {
+  id: string;
+  label: string;
+  hotkey: string;
+  cooldown: number;
+  duration: number;
+  damage: number;
+}
+
 interface Engine {
   CONFIG: {
     WIDTH: number;
@@ -57,6 +66,10 @@ interface Engine {
     standard: EnemySpec;
     armored: EnemySpec;
   };
+  ABILITY_TYPES: {
+    freeze: AbilitySpec;
+    airstrike: AbilitySpec;
+  };
   getTowerSpec: (typeId: string) => TowerSpec;
   getTowerStats: (tower: any) => {
     damage: number;
@@ -75,6 +88,7 @@ interface Engine {
   setSelectedTowerType: (state: any, typeId: string) => string;
   findTowerAt: (state: any, x: number, y: number) => any;
   upgradeTower: (state: any, towerId: number) => { upgraded: boolean; reason: string; tower: any };
+  activateAbility: (state: any, abilityId: string) => { activated: boolean; reason: string; affected?: number };
   canPlaceTower: (state: any, x: number, y: number, typeId?: string) => { valid: boolean; reason: string };
   placeTower: (state: any, x: number, y: number, typeId?: string) => { placed: boolean; reason: string; tower: any };
   findNearestEnemyInRange: (tower: any, enemies: any[], range: number) => any;
@@ -541,4 +555,89 @@ test('Frost tower applies capped ~40% slow that refreshes on hit, expires, and s
   }
   const fullDist = enemy.x - xFullStart;
   assert.ok(Math.abs(fullDist - 50) < 0.01, `Expected 50px traveled after slow expired, got ${fullDist}`);
+});
+
+test('Freeze ability stops all enemies in place, has longer cooldown, costs 0 gold, and resumes after duration', () => {
+  const freezeSpec = engine.ABILITY_TYPES.freeze;
+  const airstrikeSpec = engine.ABILITY_TYPES.airstrike;
+  assert.ok(freezeSpec.cooldown > airstrikeSpec.cooldown, 'Freeze must have a longer cooldown than Airstrike');
+  assert.ok(freezeSpec.duration >= 2 && freezeSpec.duration <= 6);
+
+  const state = engine.createInitialState();
+  state.spawnTimer = 999;
+
+  const e1 = engine.spawnEnemy(state, () => 0);
+  e1.x = 200;
+  e1.speed = 80;
+  const e2 = engine.spawnEnemy(state, () => 0.7);
+  e2.x = 400;
+  e2.speed = 60;
+
+  const goldBefore = state.gold;
+  const res = engine.activateAbility(state, 'freeze');
+  assert.equal(res.activated, true);
+  assert.equal(res.affected, 2);
+  assert.equal(state.gold, goldBefore, 'Freeze must cost 0 gold');
+  assert.equal(state.abilityCooldowns.freeze, freezeSpec.cooldown);
+  assert.equal(state.abilityCooldowns.airstrike, 0, 'Cooldowns must be independent');
+
+  // Cannot reactivate while on cooldown
+  const blocked = engine.activateAbility(state, 'freeze');
+  assert.equal(blocked.activated, false);
+  assert.equal(blocked.reason, 'cooldown');
+
+  // Step 2.0 seconds -> enemies must stay completely stopped in place
+  for (let i = 0; i < 40; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  assert.equal(e1.x, 200);
+  assert.equal(e2.x, 400);
+  assert.ok(Math.abs(state.abilityCooldowns.freeze - (freezeSpec.cooldown - 2.0)) < 0.01);
+
+  // Step past freeze duration (another 2.5s) -> enemies resume moving
+  for (let i = 0; i < 50; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  assert.ok(e1.x > 200, 'Enemy 1 must resume moving after Freeze expires');
+  assert.ok(e2.x > 400, 'Enemy 2 must resume moving after Freeze expires');
+});
+
+test('Airstrike damages all enemies on field, awards kill gold, has independent cooldown, and respects gameover', () => {
+  const airstrikeSpec = engine.ABILITY_TYPES.airstrike;
+  const state = engine.createInitialState();
+  state.spawnTimer = 999;
+
+  const weak = engine.spawnEnemy(state, () => 0);
+  weak.x = 150;
+  weak.hp = 40;
+  weak.maxHp = 40;
+
+  const tank = engine.spawnEnemy(state, () => 0.5);
+  tank.x = 500;
+  tank.hp = 150;
+  tank.maxHp = 150;
+
+  const goldBefore = state.gold;
+  const res = engine.activateAbility(state, 'airstrike');
+  assert.equal(res.activated, true);
+  assert.equal(res.affected, 2);
+  assert.equal(state.abilityCooldowns.airstrike, airstrikeSpec.cooldown);
+  assert.equal(state.abilityCooldowns.freeze, 0);
+
+  // Weak enemy killed -> removed and kill gold awarded; tank survives with reduced HP
+  assert.equal(state.enemies.length, 1);
+  assert.equal(state.enemies[0].id, tank.id);
+  assert.equal(tank.hp, 150 - airstrikeSpec.damage);
+  assert.equal(state.gold, goldBefore + weak.rewardGold);
+
+  // Cooldown ticks down to 0 so Airstrike can fire again
+  for (let i = 0; i < Math.ceil(airstrikeSpec.cooldown / 0.05) + 1; i++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  assert.equal(state.abilityCooldowns.airstrike, 0);
+  assert.equal(engine.activateAbility(state, 'airstrike').activated, true);
+
+  // Once gameover, abilities cannot be activated
+  state.status = 'gameover';
+  assert.equal(engine.activateAbility(state, 'freeze').activated, false);
 });

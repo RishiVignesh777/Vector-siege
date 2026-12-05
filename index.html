@@ -34,6 +34,9 @@
         --accent-armored: #991b1b;
         --accent-armored-ring: #27272a;
         --accent-danger: #dc2626;
+        --accent-airstrike: #ea580c;
+        --accent-airstrike-bg: rgba(234, 88, 12, 0.14);
+        --accent-frost-bg: rgba(2, 132, 199, 0.14);
         --accent-projectile: #1e3a8a;
         --base-fill: #18181b;
         --base-border: #18181b;
@@ -70,6 +73,9 @@
           --accent-armored: #b91c1c;
           --accent-armored-ring: #cbd5e1;
           --accent-danger: #f87171;
+          --accent-airstrike: #fb923c;
+          --accent-airstrike-bg: rgba(251, 146, 60, 0.16);
+          --accent-frost-bg: rgba(56, 189, 248, 0.16);
           --accent-projectile: #93c5fd;
           --base-fill: #262932;
           --base-border: #525866;
@@ -467,6 +473,152 @@
           padding: 8px;
         }
       }
+
+      .ability-bar {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 10px 24px;
+        background-color: var(--bg-hud);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ability-btn {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 196px;
+        min-height: 44px;
+        padding: 6px 14px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-app);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease, transform 100ms ease;
+      }
+
+      .ability-btn:hover:not(:disabled) {
+        background-color: var(--bg-hud);
+        border-color: var(--text-primary);
+      }
+
+      .ability-btn:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      .ability-btn:focus-visible {
+        outline: 2px solid var(--accent-tower);
+        outline-offset: 2px;
+      }
+
+      .ability-btn:disabled {
+        cursor: not-allowed;
+        border-color: var(--border-subtle);
+        color: var(--text-muted);
+      }
+
+      .ability-btn--freeze {
+        --ability-color: var(--accent-frost);
+        --ability-tint: var(--accent-frost-bg);
+      }
+
+      .ability-btn--airstrike {
+        --ability-color: var(--accent-airstrike);
+        --ability-tint: var(--accent-airstrike-bg);
+      }
+
+      .ability-icon {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        color: var(--ability-color);
+      }
+
+      .ability-btn:disabled .ability-icon {
+        opacity: 0.55;
+      }
+
+      .ability-info {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .ability-key {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-hud);
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1;
+      }
+
+      .ability-cooldown {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .ability-radial {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 1.5px solid var(--border-strong);
+        background: conic-gradient(var(--ability-color) var(--cd-deg, 0deg), var(--ability-tint) 0deg);
+        flex-shrink: 0;
+      }
+
+      .ability-btn:not(:disabled) .ability-radial {
+        background: var(--ability-color);
+        border-color: var(--ability-color);
+      }
+
+      .ability-timer {
+        min-width: 36px;
+        text-align: right;
+        color: var(--text-primary);
+      }
+
+      .ability-btn:not(:disabled) .ability-timer {
+        color: var(--ability-color);
+      }
+
+      @media (max-width: 720px) {
+        .ability-bar {
+          padding: 8px 12px;
+          gap: 8px;
+        }
+
+        .ability-btn {
+          flex: 1 1 0;
+          min-width: 0;
+          min-height: 44px;
+          padding: 6px 10px;
+          gap: 8px;
+        }
+
+        .ability-key {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body data-state="playing">
@@ -562,6 +714,56 @@
           </div>
         </div>
       </main>
+
+      <footer class="ability-bar" aria-label="Player abilities">
+        <button
+          id="ability-freeze-btn"
+          class="ability-btn ability-btn--freeze"
+          type="button"
+          data-ability="freeze"
+          aria-label="Freeze all enemies (Key 1)"
+        >
+          <svg class="ability-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+            <line x1="12" y1="3" x2="12" y2="21" />
+            <line x1="4.2" y1="7.5" x2="19.8" y2="16.5" />
+            <line x1="19.8" y1="7.5" x2="4.2" y2="16.5" />
+            <polygon points="12,7 16.3,9.5 16.3,14.5 12,17 7.7,14.5 7.7,9.5" fill="currentColor" fill-opacity="0.2" />
+          </svg>
+          <span class="ability-info">
+            <span>Freeze</span>
+            <kbd class="ability-key" aria-hidden="true">1</kbd>
+          </span>
+          <span class="ability-cooldown">
+            <span id="ability-freeze-radial" class="ability-radial" aria-hidden="true"></span>
+            <span id="ability-freeze-timer" class="ability-timer" data-testid="ability-freeze-timer">Ready</span>
+          </span>
+        </button>
+
+        <button
+          id="ability-airstrike-btn"
+          class="ability-btn ability-btn--airstrike"
+          type="button"
+          data-ability="airstrike"
+          aria-label="Airstrike all enemies (Key 2)"
+        >
+          <svg class="ability-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+            <circle cx="12" cy="12" r="7" />
+            <line x1="12" y1="2" x2="12" y2="8" />
+            <line x1="12" y1="16" x2="12" y2="22" />
+            <line x1="2" y1="12" x2="8" y2="12" />
+            <line x1="16" y1="12" x2="22" y2="12" />
+            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+          </svg>
+          <span class="ability-info">
+            <span>Airstrike</span>
+            <kbd class="ability-key" aria-hidden="true">2</kbd>
+          </span>
+          <span class="ability-cooldown">
+            <span id="ability-airstrike-radial" class="ability-radial" aria-hidden="true"></span>
+            <span id="ability-airstrike-timer" class="ability-timer" data-testid="ability-airstrike-timer">Ready</span>
+          </span>
+        </button>
+      </footer>
     </div>
 
     <div
@@ -653,6 +855,25 @@
             hpMult: 2.5,
             speedMult: 0.65,
             rewardGold: 10
+          }
+        };
+
+        var ABILITY_TYPES = {
+          freeze: {
+            id: 'freeze',
+            label: 'Freeze',
+            hotkey: '1',
+            cooldown: 30,
+            duration: 4.0,
+            damage: 0
+          },
+          airstrike: {
+            id: 'airstrike',
+            label: 'Airstrike',
+            hotkey: '2',
+            cooldown: 16,
+            duration: 0,
+            damage: 65
           }
         };
 
@@ -750,6 +971,12 @@
             enemies: [],
             projectiles: [],
             effects: [],
+            abilityCooldowns: {
+              freeze: 0,
+              airstrike: 0
+            },
+            freezeFlashTimer: 0,
+            airstrikeFlashTimer: 0,
             baseFlashTimer: 0
           };
         }
@@ -929,11 +1156,122 @@
             speed: speed,
             slowAmount: 0,
             slowTimer: 0,
+            freezeTimer: 0,
             rewardGold: enemySpec.rewardGold,
             hitFlash: 0
           };
           state.enemies.push(enemy);
           return enemy;
+        }
+
+        function applyEnemyDamage(state, enemyObj, amount) {
+          if (!enemyObj || enemyObj.hp <= 0 || amount <= 0) return;
+          enemyObj.hp -= amount;
+          enemyObj.hitFlash = 0.08;
+          if (enemyObj.hp <= 0) {
+            state.gold += enemyObj.rewardGold || CONFIG.ENEMY_KILL_GOLD;
+            state.effects.push({
+              type: 'ring',
+              x: enemyObj.x,
+              y: enemyObj.y,
+              radius: CONFIG.ENEMY_RADIUS,
+              maxRadius: CONFIG.ENEMY_RADIUS + (enemyObj.type === 'armored' ? 20 : 16),
+              age: 0,
+              duration: 0.2,
+              colorKey: enemyObj.type === 'armored' ? 'armored' : 'enemy'
+            });
+          }
+        }
+
+        function activateAbility(state, abilityId) {
+          if (state.status !== 'playing') {
+            return { activated: false, reason: 'ended' };
+          }
+          var spec = ABILITY_TYPES[abilityId];
+          if (!spec) {
+            return { activated: false, reason: 'unknown' };
+          }
+          if (!state.abilityCooldowns) {
+            state.abilityCooldowns = { freeze: 0, airstrike: 0 };
+          }
+          if ((state.abilityCooldowns[abilityId] || 0) > 0) {
+            return { activated: false, reason: 'cooldown' };
+          }
+
+          state.abilityCooldowns[abilityId] = spec.cooldown;
+
+          if (abilityId === 'freeze') {
+            state.freezeFlashTimer = 0.35;
+            for (var i = 0; i < state.enemies.length; i++) {
+              var fe = state.enemies[i];
+              if (fe.hp <= 0) continue;
+              fe.freezeTimer = Math.max(fe.freezeTimer || 0, spec.duration);
+              state.effects.push({
+                type: 'ring',
+                x: fe.x,
+                y: fe.y,
+                radius: CONFIG.ENEMY_RADIUS,
+                maxRadius: CONFIG.ENEMY_RADIUS + 14,
+                age: 0,
+                duration: 0.28,
+                colorKey: 'frost'
+              });
+            }
+            state.effects.push({
+              type: 'ring',
+              x: CONFIG.BASE_X * 0.5,
+              y: CONFIG.HEIGHT * 0.5,
+              radius: 24,
+              maxRadius: 340,
+              age: 0,
+              duration: 0.32,
+              colorKey: 'frost'
+            });
+            return { activated: true, reason: 'ok', affected: state.enemies.length };
+          }
+
+          if (abilityId === 'airstrike') {
+            state.airstrikeFlashTimer = 0.28;
+            var hitCount = 0;
+            var survivors = [];
+            for (var j = 0; j < state.enemies.length; j++) {
+              var ae = state.enemies[j];
+              if (ae.hp <= 0) continue;
+              hitCount++;
+              state.effects.push({
+                type: 'ring',
+                x: ae.x,
+                y: ae.y,
+                radius: 6,
+                maxRadius: 36,
+                age: 0,
+                duration: 0.26,
+                colorKey: 'airstrike'
+              });
+              applyEnemyDamage(state, ae, spec.damage);
+              if (ae.hp > 0) {
+                survivors.push(ae);
+              }
+            }
+            state.enemies = survivors;
+            if (hitCount === 0) {
+              for (var l = 0; l < CONFIG.LANE_CENTERS.length; l++) {
+                state.effects.push({
+                  type: 'ring',
+                  x: CONFIG.BASE_X * 0.45,
+                  y: CONFIG.LANE_CENTERS[l],
+                  radius: 8,
+                  maxRadius: 34,
+                  age: 0,
+                  duration: 0.26,
+                  colorKey: 'airstrike'
+                });
+              }
+            }
+            return { activated: true, reason: 'ok', affected: hitCount };
+          }
+
+          return { activated: false, reason: 'unknown' };
         }
 
         function stepSimulation(state, rawDt, rng) {
@@ -948,6 +1286,20 @@
 
           state.elapsed += dt;
 
+          if (state.abilityCooldowns) {
+            if (state.abilityCooldowns.freeze > 0) {
+              state.abilityCooldowns.freeze = Math.max(0, state.abilityCooldowns.freeze - dt);
+            }
+            if (state.abilityCooldowns.airstrike > 0) {
+              state.abilityCooldowns.airstrike = Math.max(0, state.abilityCooldowns.airstrike - dt);
+            }
+          }
+          if (state.freezeFlashTimer > 0) {
+            state.freezeFlashTimer = Math.max(0, state.freezeFlashTimer - dt);
+          }
+          if (state.airstrikeFlashTimer > 0) {
+            state.airstrikeFlashTimer = Math.max(0, state.airstrikeFlashTimer - dt);
+          }
           if (state.baseFlashTimer > 0) {
             state.baseFlashTimer = Math.max(0, state.baseFlashTimer - dt);
           }
@@ -1000,25 +1352,6 @@
             enemyById[state.enemies[i].id] = state.enemies[i];
           }
 
-          function applyEnemyDamage(enemyObj, amount) {
-            if (!enemyObj || enemyObj.hp <= 0 || amount <= 0) return;
-            enemyObj.hp -= amount;
-            enemyObj.hitFlash = 0.08;
-            if (enemyObj.hp <= 0) {
-              state.gold += enemyObj.rewardGold || CONFIG.ENEMY_KILL_GOLD;
-              state.effects.push({
-                type: 'ring',
-                x: enemyObj.x,
-                y: enemyObj.y,
-                radius: CONFIG.ENEMY_RADIUS,
-                maxRadius: CONFIG.ENEMY_RADIUS + (enemyObj.type === 'armored' ? 20 : 16),
-                age: 0,
-                duration: 0.2,
-                colorKey: enemyObj.type === 'armored' ? 'armored' : 'enemy'
-              });
-            }
-          }
-
           function applyEnemySlow(enemyObj, slowAmount, slowDuration) {
             if (!enemyObj || enemyObj.hp <= 0 || slowAmount <= 0 || slowDuration <= 0) return;
             var cap = 0.40;
@@ -1055,7 +1388,7 @@
               var impactY = tgt && tgt.hp > 0 ? tgt.y : p.lastY;
               var primaryId = tgt && tgt.hp > 0 ? tgt.id : -1;
               if (tgt && tgt.hp > 0) {
-                applyEnemyDamage(tgt, p.damage);
+                applyEnemyDamage(state, tgt, p.damage);
                 if (p.slowAmount > 0 && p.slowDuration > 0 && tgt.hp > 0) {
                   applyEnemySlow(tgt, p.slowAmount, p.slowDuration);
                 }
@@ -1068,7 +1401,7 @@
                   var sdx = other.x - impactX;
                   var sdy = other.y - impactY;
                   if (sdx * sdx + sdy * sdy <= splashRadSq) {
-                    applyEnemyDamage(other, p.splashDamage);
+                    applyEnemyDamage(state, other, p.splashDamage);
                   }
                 }
                 state.effects.push({
@@ -1106,6 +1439,10 @@
               if (enemy.slowTimer <= 0) {
                 enemy.slowAmount = 0;
               }
+            }
+            if (enemy.freezeTimer > 0) {
+              moveSpeed = 0;
+              enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
             }
             enemy.x += moveSpeed * dt;
             if (enemy.x + CONFIG.ENEMY_RADIUS >= CONFIG.BASE_X) {
@@ -1146,6 +1483,7 @@
           CONFIG: CONFIG,
           TOWER_TYPES: TOWER_TYPES,
           ENEMY_TYPES: ENEMY_TYPES,
+          ABILITY_TYPES: ABILITY_TYPES,
           getTowerSpec: getTowerSpec,
           getTowerStats: getTowerStats,
           getUpgradeCost: getUpgradeCost,
@@ -1155,6 +1493,7 @@
           setSelectedTowerType: setSelectedTowerType,
           findTowerAt: findTowerAt,
           upgradeTower: upgradeTower,
+          activateAbility: activateAbility,
           canPlaceTower: canPlaceTower,
           placeTower: placeTower,
           findNearestEnemyInRange: findNearestEnemyInRange,
@@ -1191,6 +1530,12 @@
         var upgradeBtn = document.getElementById('upgrade-btn');
         var upgradeBtnLabel = document.getElementById('upgrade-btn-label');
         var upgradeBtnCost = document.getElementById('upgrade-btn-cost');
+        var freezeBtn = document.getElementById('ability-freeze-btn');
+        var freezeRadial = document.getElementById('ability-freeze-radial');
+        var freezeTimerEl = document.getElementById('ability-freeze-timer');
+        var airstrikeBtn = document.getElementById('ability-airstrike-btn');
+        var airstrikeRadial = document.getElementById('ability-airstrike-radial');
+        var airstrikeTimerEl = document.getElementById('ability-airstrike-timer');
 
         var state = createInitialState();
         var pointer = { active: false, x: 0, y: 0 };
@@ -1201,6 +1546,8 @@
         var lastRenderedStatus = '';
         var lastRenderedTowerType = '';
         var lastPopoverKey = '';
+        var lastFreezeText = '';
+        var lastAirstrikeText = '';
 
         function readPalette() {
           var styles = getComputedStyle(document.documentElement);
@@ -1224,6 +1571,7 @@
             armored: styles.getPropertyValue('--accent-armored').trim() || '#991b1b',
             armoredRing: styles.getPropertyValue('--accent-armored-ring').trim() || '#27272a',
             danger: styles.getPropertyValue('--accent-danger').trim() || '#dc2626',
+            airstrike: styles.getPropertyValue('--accent-airstrike').trim() || '#ea580c',
             projectile: styles.getPropertyValue('--accent-projectile').trim() || '#1e3a8a',
             baseFill: styles.getPropertyValue('--base-fill').trim() || '#18181b',
             baseBorder: styles.getPropertyValue('--base-border').trim() || '#18181b',
@@ -1372,6 +1720,40 @@
             lastRenderedStatus = state.status;
           }
           syncPopover();
+          syncAbilities();
+        }
+
+        function syncAbilityButton(btn, radialEl, timerEl, remaining, totalCooldown, lastText) {
+          var isPlaying = state.status === 'playing';
+          var onCooldown = remaining > 0;
+          btn.disabled = !isPlaying || onCooldown;
+          var deg = onCooldown ? Math.round((remaining / totalCooldown) * 3600) / 10 : 360;
+          radialEl.style.setProperty('--cd-deg', deg + 'deg');
+          var text = onCooldown ? Math.ceil(remaining) + 's' : 'Ready';
+          if (text !== lastText) {
+            timerEl.textContent = text;
+          }
+          return text;
+        }
+
+        function syncAbilities() {
+          var cds = state.abilityCooldowns || { freeze: 0, airstrike: 0 };
+          lastFreezeText = syncAbilityButton(
+            freezeBtn,
+            freezeRadial,
+            freezeTimerEl,
+            cds.freeze || 0,
+            ABILITY_TYPES.freeze.cooldown,
+            lastFreezeText
+          );
+          lastAirstrikeText = syncAbilityButton(
+            airstrikeBtn,
+            airstrikeRadial,
+            airstrikeTimerEl,
+            cds.airstrike || 0,
+            ABILITY_TYPES.airstrike.cooldown,
+            lastAirstrikeText
+          );
         }
 
         function render() {
@@ -1420,6 +1802,22 @@
             ctx.lineTo(10, cy + 6);
             ctx.closePath();
             ctx.fill();
+
+            if (state.airstrikeFlashTimer > 0) {
+              ctx.save();
+              ctx.globalAlpha = (state.airstrikeFlashTimer / 0.28) * 0.24;
+              ctx.fillStyle = palette.airstrike;
+              ctx.fillRect(0, topY, CONFIG.BASE_X, CONFIG.LANE_HEIGHT);
+              ctx.restore();
+            }
+          }
+
+          if (state.freezeFlashTimer > 0) {
+            ctx.save();
+            ctx.globalAlpha = (state.freezeFlashTimer / 0.35) * 0.14;
+            ctx.fillStyle = palette.frost;
+            ctx.fillRect(0, 0, CONFIG.BASE_X, H);
+            ctx.restore();
           }
 
           // Base on the right edge
@@ -1736,6 +2134,25 @@
               ctx.stroke();
             }
 
+            if (enemy.freezeTimer > 0) {
+              var fr = CONFIG.ENEMY_RADIUS + 5.5;
+              ctx.beginPath();
+              ctx.arc(enemy.x, enemy.y, fr, 0, Math.PI * 2);
+              ctx.strokeStyle = palette.frost;
+              ctx.lineWidth = 2.25;
+              ctx.stroke();
+
+              // Crisp geometric ice crystal cross inside frozen enemy
+              ctx.strokeStyle = palette.frostInner;
+              ctx.lineWidth = 1.75;
+              ctx.beginPath();
+              ctx.moveTo(enemy.x - 5, enemy.y);
+              ctx.lineTo(enemy.x + 5, enemy.y);
+              ctx.moveTo(enemy.x, enemy.y - 5);
+              ctx.lineTo(enemy.x, enemy.y + 5);
+              ctx.stroke();
+            }
+
             if (enemy.hp < enemy.maxHp) {
               var ratio = Math.max(0, enemy.hp / enemy.maxHp);
               var hw = CONFIG.ENEMY_RADIUS * 2;
@@ -1786,6 +2203,8 @@
           lastRenderedStatus = '';
           lastRenderedTowerType = '';
           lastPopoverKey = '';
+          lastFreezeText = '';
+          lastAirstrikeText = '';
           syncHud();
           render();
         }
@@ -1883,6 +2302,34 @@
         });
 
         restartBtn.addEventListener('click', handleRestart);
+
+        freezeBtn.addEventListener('click', function () {
+          activateAbility(state, 'freeze');
+          freezeBtn.blur();
+          syncHud();
+          render();
+        });
+
+        airstrikeBtn.addEventListener('click', function () {
+          activateAbility(state, 'airstrike');
+          airstrikeBtn.blur();
+          syncHud();
+          render();
+        });
+
+        window.addEventListener('keydown', function (e) {
+          if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+          if (state.status !== 'playing') return;
+          if (e.key === '1') {
+            activateAbility(state, 'freeze');
+            syncHud();
+            render();
+          } else if (e.key === '2') {
+            activateAbility(state, 'airstrike');
+            syncHud();
+            render();
+          }
+        });
 
         window.addEventListener('resize', resizeCanvas);
         if (typeof ResizeObserver !== 'undefined') {
