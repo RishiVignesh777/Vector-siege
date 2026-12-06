@@ -21,6 +21,7 @@ interface TowerSpec {
 interface EnemySpec {
   id: string;
   hpMult: number;
+  shieldMult: number;
   speedMult: number;
   rewardGold: number;
 }
@@ -54,6 +55,10 @@ interface Engine {
     ENEMY_KILL_GOLD: number;
     ARMORED_UNLOCK_TIME: number;
     ARMORED_SPAWN_CHANCE: number;
+    SHIELDED_UNLOCK_TIME: number;
+    SHIELDED_SPAWN_CHANCE: number;
+    SHIELD_REGEN_DELAY: number;
+    SHIELD_REGEN_RATE: number;
     ENEMY_BASE_DAMAGE: number;
   };
   TOWER_TYPES: {
@@ -65,6 +70,7 @@ interface Engine {
   ENEMY_TYPES: {
     standard: EnemySpec;
     armored: EnemySpec;
+    shielded: EnemySpec;
   };
   ABILITY_TYPES: {
     freeze: AbilitySpec;
@@ -640,4 +646,66 @@ test('Airstrike damages all enemies on field, awards kill gold, has independent 
   // Once gameover, abilities cannot be activated
   state.status = 'gameover';
   assert.equal(engine.activateAbility(state, 'freeze').activated, false);
+});
+
+test('Shielded enemy unlocks at 90s, absorbs damage with shield first, and slowly regenerates after delay', () => {
+  const unlock = engine.CONFIG.SHIELDED_UNLOCK_TIME;
+  assert.equal(unlock, 90);
+  assert.ok(engine.CONFIG.SHIELDED_SPAWN_CHANCE > 0 && engine.CONFIG.SHIELDED_SPAWN_CHANCE < 0.5);
+
+  // Before 90s, never picks shielded
+  assert.equal(engine.pickEnemyType(0, () => 0.3), 'standard');
+  assert.equal(engine.pickEnemyType(89.9, () => 0.3), 'standard');
+  assert.equal(engine.pickEnemyType(89.9, () => 0.1), 'armored');
+
+  // At/after 90s, picks shielded in [ARMORED_SPAWN_CHANCE, ARMORED + SHIELDED)
+  assert.equal(engine.pickEnemyType(90, () => 0.1), 'armored');
+  assert.equal(engine.pickEnemyType(90, () => 0.3), 'shielded');
+  assert.equal(engine.pickEnemyType(90, () => 0.8), 'standard');
+
+  const state = engine.createInitialState();
+  state.elapsed = 90;
+  state.spawnTimer = 999;
+
+  const shielded = engine.spawnEnemy(state, () => 0.3);
+  assert.equal(shielded.type, 'shielded');
+  assert.ok(shielded.maxShield > 0 && shielded.shield === shielded.maxShield);
+  shielded.x = 200;
+  shielded.speed = 0;
+
+  // Set predictable shield and HP pools to verify absorption and overflow
+  shielded.maxHp = 200;
+  shielded.hp = 200;
+  shielded.maxShield = 100;
+  shielded.shield = 100;
+
+  // Hit for 65 via Airstrike -> shield absorbs all 65, normal HP stays untouched at 200
+  engine.activateAbility(state, 'airstrike');
+  assert.equal(shielded.shield, 35);
+  assert.equal(shielded.hp, 200, 'Normal HP must remain untouched while shield absorbs hit');
+  assert.equal(shielded.timeSinceHit, 0);
+
+  // Step 1.0s (below SHIELD_REGEN_DELAY of 2.5s) -> shield must NOT regenerate yet
+  for (let i = 0; i < 20; i++) {
+    engine.stepSimulation(state, 0.05, () => 0.8);
+  }
+  assert.equal(shielded.shield, 35);
+
+  // Step another 2.5s (past delay -> 1.0s of active regen) -> shield regenerates slowly
+  for (let i = 0; i < 50; i++) {
+    engine.stepSimulation(state, 0.05, () => 0.8);
+  }
+  assert.ok(shielded.shield > 35 && shielded.shield < 100, 'Shield should slowly regenerate after no-hit delay');
+
+  // Place a Heavy tower (100 dmg) to break remaining shield and overflow remaining damage to HP
+  shielded.shield = 40;
+  shielded.hp = 200;
+  shielded.timeSinceHit = 0;
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+  engine.placeTower(state, 200, openY, 'heavy');
+  for (let i = 0; i < 10; i++) {
+    engine.stepSimulation(state, 0.05, () => 0.8);
+  }
+  assert.equal(shielded.shield, 0);
+  assert.equal(shielded.hp, 140, 'Remaining damage after shield breaks must apply to regular HP');
 });
