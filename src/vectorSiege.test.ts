@@ -68,6 +68,7 @@ interface Engine {
     SHIELD_REGEN_RATE: number;
     ENEMY_BASE_DAMAGE: number;
   };
+  MAPS: Record<string, { id: string; label: string; subtitle: string; lanes: Array<{ waypoints: Array<{ x: number; y: number }> }> }>;
   TOWER_TYPES: {
     rapid: TowerSpec;
     frost: TowerSpec;
@@ -86,6 +87,8 @@ interface Engine {
     freeze: AbilitySpec;
     airstrike: AbilitySpec;
   };
+  getMapSpec: (mapId: string) => { id: string; label: string; subtitle: string; lanes: Array<{ waypoints: Array<{ x: number; y: number }> }> };
+  getMapPathLength: (mapId: string, laneIndex?: number) => number;
   getTowerSpec: (typeId: string) => TowerSpec;
   getTowerStats: (tower: any) => {
     damage: number;
@@ -100,7 +103,7 @@ interface Engine {
   getUpgradeCost: (tower: any) => number | null;
   formatTime: (seconds: number) => string;
   getDifficultyAt: (elapsed: number) => { hp: number; speed: number; spawnInterval: number };
-  createInitialState: () => any;
+  createInitialState: (mapId?: string, initialStatus?: string) => any;
   setSelectedTowerType: (state: any, typeId: string) => string;
   findTowerAt: (state: any, x: number, y: number) => any;
   upgradeTower: (state: any, towerId: number) => { upgraded: boolean; reason: string; tower: any };
@@ -845,3 +848,82 @@ test('Splitting enemy unlocks at 150s, spawns 2 smaller weaker same-speed non-sp
     'Killing 2 mini copies awards reduced copy gold each'
   );
 });
+
+test('pre-run title state pauses simulation and placement until map run begins', () => {
+  const titleState = engine.createInitialState('map1', 'title');
+  assert.equal(titleState.status, 'title');
+  assert.equal(titleState.mapId, 'map1');
+
+  engine.stepSimulation(titleState, 0.05, () => 0);
+  assert.equal(titleState.elapsed, 0);
+  assert.equal(titleState.enemies.length, 0);
+  assert.equal(engine.placeTower(titleState, 300, 200).reason, 'ended');
+});
+
+test('Map 2 lanes converge at midpoint chokepoint so one tower covers all 3 lanes and blocks lane diagonals', () => {
+  const map2 = engine.getMapSpec('map2');
+  assert.equal(map2.lanes.length, 3);
+
+  const state = engine.createInitialState('map2', 'playing');
+  state.spawnTimer = 999;
+
+  // Placing directly on diagonal transition or central chokepoint must fail
+  assert.equal(engine.canPlaceTower(state, 327, 189).reason, 'lane');
+  assert.equal(engine.canPlaceTower(state, 470, 270).reason, 'lane');
+
+  // Placing above the central chokepoint succeeds and puts all 3 lanes in range at the midpoint
+  const placed = engine.placeTower(state, 470, 170, 'rapid');
+  assert.equal(placed.placed, true);
+
+  // Spawn one enemy on each of the 3 lanes and advance them into the midpoint chokepoint
+  for (let laneIdx = 0; laneIdx < 3; laneIdx++) {
+    const enemy = engine.spawnEnemy(state, () => laneIdx / 3 + 0.05);
+    assert.equal(enemy.lane, laneIdx);
+  }
+  assert.equal(state.enemies.length, 3);
+
+  // Move enemies forward until they reach x ~ 470 without towers firing first (remove tower temporarily)
+  const tower = state.towers.pop();
+  for (let step = 0; step < 180; step++) {
+    engine.stepSimulation(state, 0.05, () => 0);
+  }
+  state.towers.push(tower);
+
+  // All 3 lanes should converge near (470, 270), well within tower range (165) of (470, 170)
+  for (const e of state.enemies) {
+    const dist = Math.hypot(e.x - tower.x, e.y - tower.y);
+    assert.ok(dist <= engine.CONFIG.TOWER_RANGE, `Expected lane ${e.lane} enemy inside chokepoint tower range, got ${dist}`);
+  }
+});
+
+test('Map 3 single winding lane is much longer than Map 1, turns corners cleanly, and blocks vertical legs', () => {
+  const len1 = engine.getMapPathLength('map1', 0);
+  const len3 = engine.getMapPathLength('map3', 0);
+  assert.ok(len3 > len1 * 1.7, `Map 3 path (${len3}) must be much longer than Map 1 (${len1})`);
+
+  const map3 = engine.getMapSpec('map3');
+  assert.equal(map3.lanes.length, 1);
+
+  const state = engine.createInitialState('map3', 'playing');
+  state.spawnTimer = 999;
+
+  // Placing on the vertical downward segment at x=240, y=270 must fail as 'lane'
+  assert.equal(engine.canPlaceTower(state, 240, 270).reason, 'lane');
+  // Placing inside the buildable central peninsula between x=240 and x=510 must succeed
+  assert.equal(engine.placeTower(state, 375, 220, 'rapid').placed, true);
+
+  // Spawn an enemy on Map 3 and verify it turns downward onto segment 2 (x=240, y>108)
+  const enemy = engine.spawnEnemy(state, () => 0.1);
+  assert.equal(enemy.lane, 0);
+  enemy.speed = 200;
+
+  // After 2.0s at 200 px/s -> 400px traveled along (0,108)->(240,108)->(240,432), so x=240 and y around 256
+  state.towers = [];
+  for (let i = 0; i < 40; i++) {
+    engine.stepSimulation(state, 0.05, () => 0.1);
+  }
+  assert.ok(Math.abs(enemy.x - 240) < 1, `Expected enemy turning down vertical leg at x=240, got x=${enemy.x}`);
+  assert.ok(enemy.y > 200 && enemy.y < 320, `Expected enemy moving downward along vertical leg, got y=${enemy.y}`);
+  assert.equal(state.baseHp, 100, 'Enemy still far from base on long winding path');
+});
+

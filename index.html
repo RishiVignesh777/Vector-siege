@@ -381,11 +381,79 @@
         text-align: center;
       }
 
+      .modal--maps {
+        max-width: 680px;
+        padding: 28px;
+      }
+
       .modal-heading {
         margin: 0 0 20px;
         font-size: 24px;
         font-weight: 600;
         letter-spacing: -0.02em;
+      }
+
+      .modal-subtitle {
+        margin: -12px 0 22px;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .map-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .map-card-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 12px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-app);
+        color: var(--text-primary);
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+      }
+
+      .map-card-btn:hover {
+        background-color: var(--bg-hud);
+        border-color: var(--text-primary);
+      }
+
+      .map-card-btn:active {
+        transform: scale(0.985);
+      }
+
+      .map-card-btn:focus-visible {
+        outline: 2px solid var(--accent-tower);
+        outline-offset: 2px;
+      }
+
+      .map-preview {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background-color: var(--bg-field);
+        border: 1px solid var(--border-subtle);
+      }
+
+      .map-card-title {
+        display: block;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .map-card-desc {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--text-muted);
       }
 
       .modal-stat-label {
@@ -402,13 +470,20 @@
         letter-spacing: -0.025em;
       }
 
+      .modal-actions {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+
       .restart-button {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 144px;
+        min-width: 136px;
         min-height: 44px;
-        padding: 10px 24px;
+        padding: 10px 22px;
         border: none;
         background-color: var(--btn-bg);
         color: var(--btn-fg);
@@ -428,6 +503,37 @@
       }
 
       .restart-button:focus-visible {
+        outline: 2px solid var(--accent-tower);
+        outline-offset: 3px;
+      }
+
+      .secondary-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 124px;
+        min-height: 44px;
+        padding: 10px 18px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-app);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+      }
+
+      .secondary-button:hover {
+        background-color: var(--bg-hud);
+        border-color: var(--text-primary);
+      }
+
+      .secondary-button:active {
+        transform: scale(0.98);
+      }
+
+      .secondary-button:focus-visible {
         outline: 2px solid var(--accent-tower);
         outline-offset: 3px;
       }
@@ -624,10 +730,31 @@
         .ability-key {
           display: none;
         }
+
+        .modal--maps {
+          padding: 20px 16px;
+        }
+
+        .map-grid {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+
+        .map-card-btn {
+          flex-direction: row;
+          align-items: center;
+          gap: 12px;
+          padding: 10px;
+        }
+
+        .map-preview {
+          width: 96px;
+          flex-shrink: 0;
+        }
       }
     </style>
   </head>
-  <body data-state="playing">
+  <body data-state="title">
     <div class="app-shell">
       <header class="hud" aria-label="Game status">
         <div class="hud-title">Vector Siege</div>
@@ -773,6 +900,80 @@
     </div>
 
     <div
+      id="map-select-overlay"
+      class="overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="map-select-title"
+    >
+      <div class="modal modal--maps">
+        <h1 id="map-select-title" class="modal-heading">Vector Siege</h1>
+        <p class="modal-subtitle">Select a battlefield to begin</p>
+        <div class="map-grid" role="group" aria-label="Maps">
+          <button
+            id="map-select-map1"
+            class="map-card-btn"
+            type="button"
+            data-map-id="map1"
+            data-start="true"
+          >
+            <svg class="map-preview" viewBox="0 0 160 90" aria-hidden="true">
+              <line x1="0" y1="22" x2="148" y2="22" stroke="var(--lane-border)" stroke-width="11" />
+              <line x1="0" y1="22" x2="148" y2="22" stroke="var(--lane-bg)" stroke-width="9" />
+              <line x1="0" y1="45" x2="148" y2="45" stroke="var(--lane-border)" stroke-width="11" />
+              <line x1="0" y1="45" x2="148" y2="45" stroke="var(--lane-bg)" stroke-width="9" />
+              <line x1="0" y1="68" x2="148" y2="68" stroke="var(--lane-border)" stroke-width="11" />
+              <line x1="0" y1="68" x2="148" y2="68" stroke="var(--lane-bg)" stroke-width="9" />
+              <rect x="148" y="15" width="9" height="60" fill="var(--base-fill)" />
+            </svg>
+            <span>
+              <span class="map-card-title">Map 1</span>
+              <span class="map-card-desc">3 Straight Lanes</span>
+            </span>
+          </button>
+
+          <button
+            id="map-select-map2"
+            class="map-card-btn"
+            type="button"
+            data-map-id="map2"
+          >
+            <svg class="map-preview" viewBox="0 0 160 90" aria-hidden="true">
+              <polyline points="0,18 40,18 69,45 88,45 117,72 148,72" fill="none" stroke="var(--lane-border)" stroke-width="11" stroke-linejoin="miter" />
+              <line x1="0" y1="45" x2="148" y2="45" stroke="var(--lane-border)" stroke-width="11" />
+              <polyline points="0,72 40,72 69,45 88,45 117,18 148,18" fill="none" stroke="var(--lane-border)" stroke-width="11" stroke-linejoin="miter" />
+              <polyline points="0,18 40,18 69,45 88,45 117,72 148,72" fill="none" stroke="var(--lane-bg)" stroke-width="9" stroke-linejoin="miter" />
+              <line x1="0" y1="45" x2="148" y2="45" stroke="var(--lane-bg)" stroke-width="9" />
+              <polyline points="0,72 40,72 69,45 88,45 117,18 148,18" fill="none" stroke="var(--lane-bg)" stroke-width="9" stroke-linejoin="miter" />
+              <rect x="148" y="11" width="9" height="68" fill="var(--base-fill)" />
+            </svg>
+            <span>
+              <span class="map-card-title">Map 2</span>
+              <span class="map-card-desc">Midpoint Chokepoint</span>
+            </span>
+          </button>
+
+          <button
+            id="map-select-map3"
+            class="map-card-btn"
+            type="button"
+            data-map-id="map3"
+          >
+            <svg class="map-preview" viewBox="0 0 160 90" aria-hidden="true">
+              <polyline points="0,18 40,18 40,72 85,72 85,18 128,18 128,45 148,45" fill="none" stroke="var(--lane-border)" stroke-width="11" stroke-linejoin="miter" />
+              <polyline points="0,18 40,18 40,72 85,72 85,18 128,18 128,45 148,45" fill="none" stroke="var(--lane-bg)" stroke-width="9" stroke-linejoin="miter" />
+              <rect x="148" y="32" width="9" height="26" fill="var(--base-fill)" />
+            </svg>
+            <span>
+              <span class="map-card-title">Map 3</span>
+              <span class="map-card-desc">Long Winding Lane</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
       id="game-over-overlay"
       class="overlay"
       role="dialog"
@@ -784,9 +985,14 @@
         <h1 id="game-over-title" class="modal-heading">Base destroyed</h1>
         <p class="modal-stat-label">Time survived</p>
         <p id="final-time" class="modal-stat-value" data-testid="final-time">00:00</p>
-        <button id="restart-btn" class="restart-button" type="button" data-start="true">
-          Restart
-        </button>
+        <div class="modal-actions">
+          <button id="restart-btn" class="restart-button" type="button" data-start="true">
+            Restart
+          </button>
+          <button id="change-map-btn" class="secondary-button" type="button">
+            Change map
+          </button>
+        </div>
       </div>
     </div>
 
@@ -921,6 +1127,71 @@
           }
         };
 
+        var MAPS = {
+          map1: {
+            id: 'map1',
+            label: 'Map 1',
+            subtitle: '3 Straight Lanes',
+            lanes: [
+              { waypoints: [{ x: 0, y: 136 }, { x: 896, y: 136 }] },
+              { waypoints: [{ x: 0, y: 270 }, { x: 896, y: 270 }] },
+              { waypoints: [{ x: 0, y: 404 }, { x: 896, y: 404 }] }
+            ]
+          },
+          map2: {
+            id: 'map2',
+            label: 'Map 2',
+            subtitle: 'Midpoint Chokepoint',
+            lanes: [
+              {
+                waypoints: [
+                  { x: 0, y: 108 },
+                  { x: 240, y: 108 },
+                  { x: 415, y: 270 },
+                  { x: 525, y: 270 },
+                  { x: 700, y: 432 },
+                  { x: 896, y: 432 }
+                ]
+              },
+              {
+                waypoints: [
+                  { x: 0, y: 270 },
+                  { x: 896, y: 270 }
+                ]
+              },
+              {
+                waypoints: [
+                  { x: 0, y: 432 },
+                  { x: 240, y: 432 },
+                  { x: 415, y: 270 },
+                  { x: 525, y: 270 },
+                  { x: 700, y: 108 },
+                  { x: 896, y: 108 }
+                ]
+              }
+            ]
+          },
+          map3: {
+            id: 'map3',
+            label: 'Map 3',
+            subtitle: 'Long Winding Lane',
+            lanes: [
+              {
+                waypoints: [
+                  { x: 0, y: 108 },
+                  { x: 240, y: 108 },
+                  { x: 240, y: 432 },
+                  { x: 510, y: 432 },
+                  { x: 510, y: 108 },
+                  { x: 770, y: 108 },
+                  { x: 770, y: 270 },
+                  { x: 896, y: 270 }
+                ]
+              }
+            ]
+          }
+        };
+
         var CONFIG = {
           WIDTH: 960,
           HEIGHT: 540,
@@ -958,6 +1229,39 @@
           ENEMY_BASE_DAMAGE: 10,
           FIRST_SPAWN_DELAY: 0.8
         };
+
+        function getMapSpec(mapId) {
+          return MAPS[mapId] || MAPS.map1;
+        }
+
+        function getMapPathLength(mapId, laneIndex) {
+          var mapSpec = getMapSpec(mapId);
+          var lane = mapSpec.lanes[laneIndex || 0] || mapSpec.lanes[0];
+          var total = 0;
+          for (var i = 1; i < lane.waypoints.length; i++) {
+            var a = lane.waypoints[i - 1];
+            var b = lane.waypoints[i];
+            total += Math.hypot(b.x - a.x, b.y - a.y);
+          }
+          return total;
+        }
+
+        function distPointToSegmentSq(px, py, x1, y1, x2, y2) {
+          var vx = x2 - x1;
+          var vy = y2 - y1;
+          var wx = px - x1;
+          var wy = py - y1;
+          var lenSq = vx * vx + vy * vy;
+          if (lenSq <= 0.000001) {
+            return wx * wx + wy * wy;
+          }
+          var t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq));
+          var cx = x1 + t * vx;
+          var cy = y1 + t * vy;
+          var dx = px - cx;
+          var dy = py - cy;
+          return dx * dx + dy * dy;
+        }
 
         function getTowerSpec(typeId) {
           return TOWER_TYPES[typeId] || TOWER_TYPES.rapid;
@@ -1009,9 +1313,11 @@
           };
         }
 
-        function createInitialState() {
+        function createInitialState(mapId, initialStatus) {
+          var chosenMap = MAPS[mapId] ? mapId : 'map1';
           return {
-            status: 'playing',
+            status: initialStatus === 'title' ? 'title' : 'playing',
+            mapId: chosenMap,
             gold: CONFIG.INITIAL_GOLD,
             baseHp: CONFIG.INITIAL_BASE_HP,
             elapsed: 0,
@@ -1107,9 +1413,16 @@
           }
 
           var halfLane = CONFIG.LANE_HEIGHT / 2;
-          for (var i = 0; i < CONFIG.LANE_CENTERS.length; i++) {
-            if (Math.abs(y - CONFIG.LANE_CENTERS[i]) < halfLane + r) {
-              return { valid: false, reason: 'lane' };
+          var laneClearanceSq = (halfLane + r) * (halfLane + r);
+          var mapSpec = getMapSpec(state.mapId);
+          for (var i = 0; i < mapSpec.lanes.length; i++) {
+            var waypoints = mapSpec.lanes[i].waypoints;
+            for (var s = 1; s < waypoints.length; s++) {
+              var p0 = waypoints[s - 1];
+              var p1 = waypoints[s];
+              if (distPointToSegmentSq(x, y, p0.x, p0.y, p1.x, p1.y) < laneClearanceSq) {
+                return { valid: false, reason: 'lane' };
+              }
             }
           }
 
@@ -1212,11 +1525,17 @@
         }
 
         function spawnEnemy(state, rng) {
+          var mapSpec = getMapSpec(state.mapId);
+          var laneCount = mapSpec.lanes.length;
           var laneRand = typeof rng === 'function' ? rng() : Math.random();
           var laneIndex = Math.min(
-            CONFIG.LANE_CENTERS.length - 1,
-            Math.max(0, Math.floor(laneRand * CONFIG.LANE_CENTERS.length))
+            laneCount - 1,
+            Math.max(0, Math.floor(laneRand * laneCount))
           );
+          var lane = mapSpec.lanes[laneIndex] || mapSpec.lanes[0];
+          var startPt = lane.waypoints[0];
+          var nextPt = lane.waypoints[1] || startPt;
+          var initAngle = Math.atan2(nextPt.y - startPt.y, nextPt.x - startPt.x);
           var enemyType = pickEnemyType(state.elapsed, rng);
           var enemySpec = ENEMY_TYPES[enemyType] || ENEMY_TYPES.standard;
           var diff = getDifficultyAt(state.elapsed);
@@ -1228,8 +1547,10 @@
             id: state.nextId++,
             type: enemySpec.id,
             lane: laneIndex,
-            x: -radius,
-            y: CONFIG.LANE_CENTERS[laneIndex],
+            waypointIndex: 1,
+            angle: initAngle,
+            x: startPt.x - radius,
+            y: startPt.y,
             radius: radius,
             hp: hp,
             maxHp: hp,
@@ -1299,23 +1620,35 @@
               var copySpec = ENEMY_TYPES.splitter_copy;
               var copyHp = Math.max(1, enemyObj.maxHp * 0.35);
               var copyRadius = copySpec.radius || 8;
-              var laneCenter =
-                CONFIG.LANE_CENTERS[enemyObj.lane] !== undefined
-                  ? CONFIG.LANE_CENTERS[enemyObj.lane]
-                  : enemyObj.y;
-              var halfLane = CONFIG.LANE_HEIGHT / 2;
+              var mapSpec = getMapSpec(state.mapId);
+              var lane = mapSpec.lanes[enemyObj.lane] || mapSpec.lanes[0];
+              var wpIdx = Math.min(lane.waypoints.length - 1, Math.max(1, enemyObj.waypointIndex || 1));
+              var prevPt = lane.waypoints[wpIdx - 1];
+              var nextPt = lane.waypoints[wpIdx];
+              var segDx = nextPt.x - prevPt.x;
+              var segDy = nextPt.y - prevPt.y;
+              var segLen = Math.hypot(segDx, segDy) || 1;
+              var tx = segDx / segLen;
+              var ty = segDy / segLen;
+              var px = -ty;
+              var py = tx;
               for (var s = 0; s < enemyObj.splitCount; s++) {
-                var offsetX = s === 0 ? 8 : -8;
-                var offsetY = s === 0 ? -9 : 9;
-                var spawnX = Math.min(CONFIG.BASE_X - copyRadius - 2, enemyObj.x + offsetX);
+                var offsetForward = s === 0 ? 7 : -7;
+                var offsetPerp = s === 0 ? -8 : 8;
+                var spawnX = Math.min(
+                  CONFIG.BASE_X - copyRadius - 2,
+                  enemyObj.x + tx * offsetForward + px * offsetPerp
+                );
                 var spawnY = Math.max(
-                  laneCenter - halfLane + copyRadius + 2,
-                  Math.min(laneCenter + halfLane - copyRadius - 2, enemyObj.y + offsetY)
+                  copyRadius + 4,
+                  Math.min(CONFIG.HEIGHT - copyRadius - 4, enemyObj.y + ty * offsetForward + py * offsetPerp)
                 );
                 state.enemies.push({
                   id: state.nextId++,
                   type: copySpec.id,
                   lane: enemyObj.lane,
+                  waypointIndex: wpIdx,
+                  angle: enemyObj.angle || 0,
                   x: spawnX,
                   y: spawnY,
                   radius: copyRadius,
@@ -1410,11 +1743,13 @@
               }
             }
             if (hitCount === 0) {
-              for (var l = 0; l < CONFIG.LANE_CENTERS.length; l++) {
+              var emptyLanes = getMapSpec(state.mapId).lanes;
+              for (var l = 0; l < emptyLanes.length; l++) {
+                var midPt = emptyLanes[l].waypoints[Math.floor(emptyLanes[l].waypoints.length / 2)];
                 state.effects.push({
                   type: 'ring',
-                  x: CONFIG.BASE_X * 0.45,
-                  y: CONFIG.LANE_CENTERS[l],
+                  x: emptyLanes[l].waypoints.length <= 2 ? CONFIG.BASE_X * 0.45 : midPt.x,
+                  y: midPt.y,
                   radius: 8,
                   maxRadius: 34,
                   age: 0,
@@ -1613,9 +1948,53 @@
               moveSpeed = 0;
               enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
             }
-            enemy.x += moveSpeed * dt;
+            var mapSpec = getMapSpec(state.mapId);
+            var lane = mapSpec.lanes[enemy.lane] || mapSpec.lanes[0];
+            var waypoints = lane.waypoints;
             var enemyRadius = enemy.radius || CONFIG.ENEMY_RADIUS;
-            if (enemy.x + enemyRadius >= CONFIG.BASE_X) {
+            var remainingMove = moveSpeed * dt;
+            var reachedBase = false;
+
+            if (waypoints.length <= 2 && waypoints[0].y === waypoints[waypoints.length - 1].y) {
+              enemy.x += remainingMove;
+              enemy.angle = 0;
+              if (enemy.x + enemyRadius >= CONFIG.BASE_X) {
+                reachedBase = true;
+              }
+            } else {
+              var wpIdx = Math.min(waypoints.length - 1, Math.max(1, enemy.waypointIndex || 1));
+              while (remainingMove > 0 && wpIdx < waypoints.length) {
+                var targetWp = waypoints[wpIdx];
+                var mdx = targetWp.x - enemy.x;
+                var mdy = targetWp.y - enemy.y;
+                var mdist = Math.hypot(mdx, mdy);
+                if (mdist > 0.0001) {
+                  enemy.angle = Math.atan2(mdy, mdx);
+                }
+                if (wpIdx === waypoints.length - 1 && mdist - remainingMove <= enemyRadius) {
+                  enemy.x = targetWp.x - (mdist > 0.0001 ? (mdx / mdist) * enemyRadius : 0);
+                  enemy.y = targetWp.y - (mdist > 0.0001 ? (mdy / mdist) * enemyRadius : 0);
+                  reachedBase = true;
+                  break;
+                }
+                if (mdist <= remainingMove) {
+                  enemy.x = targetWp.x;
+                  enemy.y = targetWp.y;
+                  remainingMove -= mdist;
+                  wpIdx++;
+                } else {
+                  enemy.x += (mdx / mdist) * remainingMove;
+                  enemy.y += (mdy / mdist) * remainingMove;
+                  remainingMove = 0;
+                }
+              }
+              enemy.waypointIndex = Math.min(waypoints.length - 1, wpIdx);
+              if (wpIdx >= waypoints.length || enemy.x + enemyRadius >= CONFIG.BASE_X) {
+                reachedBase = true;
+              }
+            }
+
+            if (reachedBase) {
               state.baseHp = Math.max(0, state.baseHp - CONFIG.ENEMY_BASE_DAMAGE);
               state.baseFlashTimer = 0.14;
               state.effects.push({
@@ -1651,9 +2030,12 @@
 
         var VectorSiegeEngine = {
           CONFIG: CONFIG,
+          MAPS: MAPS,
           TOWER_TYPES: TOWER_TYPES,
           ENEMY_TYPES: ENEMY_TYPES,
           ABILITY_TYPES: ABILITY_TYPES,
+          getMapSpec: getMapSpec,
+          getMapPathLength: getMapPathLength,
           getTowerSpec: getTowerSpec,
           getTowerStats: getTowerStats,
           getUpgradeCost: getUpgradeCost,
@@ -1687,9 +2069,12 @@
         var hudGold = document.getElementById('hud-gold');
         var hudHp = document.getElementById('hud-hp');
         var hudTime = document.getElementById('hud-time');
+        var mapSelectOverlay = document.getElementById('map-select-overlay');
+        var mapButtons = document.querySelectorAll('.map-card-btn');
         var overlay = document.getElementById('game-over-overlay');
         var finalTimeEl = document.getElementById('final-time');
         var restartBtn = document.getElementById('restart-btn');
+        var changeMapBtn = document.getElementById('change-map-btn');
         var rapidBtn = document.getElementById('tower-rapid-btn');
         var frostBtn = document.getElementById('tower-frost-btn');
         var splashBtn = document.getElementById('tower-splash-btn');
@@ -1707,7 +2092,13 @@
         var airstrikeRadial = document.getElementById('ability-airstrike-radial');
         var airstrikeTimerEl = document.getElementById('ability-airstrike-timer');
 
-        var state = createInitialState();
+        var searchParams =
+          typeof window !== 'undefined' && window.location
+            ? new URLSearchParams(window.location.search)
+            : null;
+        var initialMapParam = searchParams && MAPS[searchParams.get('map')] ? searchParams.get('map') : 'map1';
+        var autoStart = Boolean(searchParams && searchParams.get('autostart') === '1');
+        var state = createInitialState(initialMapParam, autoStart ? 'playing' : 'title');
         var pointer = { active: false, x: 0, y: 0 };
         var palette = {};
         var lastRenderedGold = null;
@@ -1883,6 +2274,7 @@
           }
           if (state.status !== lastRenderedStatus) {
             document.body.dataset.state = state.status;
+            mapSelectOverlay.hidden = state.status !== 'title';
             if (state.status === 'gameover') {
               finalTimeEl.textContent = formatTime(state.elapsed);
               overlay.hidden = false;
@@ -1950,39 +2342,58 @@
           }
           ctx.stroke();
 
-          // 3 horizontal lanes
+          // Map lanes (2-pass geometric path stroke so junctions and corners merge cleanly)
+          var mapSpec = getMapSpec(state.mapId);
           var halfLane = CONFIG.LANE_HEIGHT / 2;
-          for (var i = 0; i < CONFIG.LANE_CENTERS.length; i++) {
-            var cy = CONFIG.LANE_CENTERS[i];
-            var topY = cy - halfLane;
-            ctx.fillStyle = palette.laneBg;
-            ctx.fillRect(0, topY, CONFIG.BASE_X, CONFIG.LANE_HEIGHT);
 
-            ctx.strokeStyle = palette.laneBorder;
-            ctx.lineWidth = 1;
+          function traceAllLanes() {
             ctx.beginPath();
-            ctx.moveTo(0, topY + 0.5);
-            ctx.lineTo(CONFIG.BASE_X, topY + 0.5);
-            ctx.moveTo(0, topY + CONFIG.LANE_HEIGHT - 0.5);
-            ctx.lineTo(CONFIG.BASE_X, topY + CONFIG.LANE_HEIGHT - 0.5);
+            for (var li = 0; li < mapSpec.lanes.length; li++) {
+              var wps = mapSpec.lanes[li].waypoints;
+              if (wps.length === 0) continue;
+              ctx.moveTo(wps[0].x, wps[0].y);
+              for (var wi = 1; wi < wps.length; wi++) {
+                ctx.lineTo(wps[wi].x, wps[wi].y);
+              }
+            }
+          }
+
+          ctx.save();
+          ctx.lineJoin = 'miter';
+          ctx.miterLimit = 4;
+          ctx.lineCap = 'butt';
+          traceAllLanes();
+          ctx.strokeStyle = palette.laneBorder;
+          ctx.lineWidth = CONFIG.LANE_HEIGHT;
+          ctx.stroke();
+
+          traceAllLanes();
+          ctx.strokeStyle = palette.laneBg;
+          ctx.lineWidth = CONFIG.LANE_HEIGHT - 2;
+          ctx.stroke();
+
+          if (state.airstrikeFlashTimer > 0) {
+            ctx.globalAlpha = (state.airstrikeFlashTimer / 0.28) * 0.24;
+            traceAllLanes();
+            ctx.strokeStyle = palette.airstrike;
+            ctx.lineWidth = CONFIG.LANE_HEIGHT - 2;
             ctx.stroke();
+          }
+          ctx.restore();
 
-            // Minimal geometric entry chevron at left edge
-            ctx.fillStyle = palette.laneBorder;
+          // Minimal geometric entry chevrons at left edge
+          ctx.fillStyle = palette.laneBorder;
+          var drawnStarts = Object.create(null);
+          for (var i = 0; i < mapSpec.lanes.length; i++) {
+            var startY = mapSpec.lanes[i].waypoints[0].y;
+            if (drawnStarts[startY]) continue;
+            drawnStarts[startY] = true;
             ctx.beginPath();
-            ctx.moveTo(10, cy - 6);
-            ctx.lineTo(18, cy);
-            ctx.lineTo(10, cy + 6);
+            ctx.moveTo(10, startY - 6);
+            ctx.lineTo(18, startY);
+            ctx.lineTo(10, startY + 6);
             ctx.closePath();
             ctx.fill();
-
-            if (state.airstrikeFlashTimer > 0) {
-              ctx.save();
-              ctx.globalAlpha = (state.airstrikeFlashTimer / 0.28) * 0.24;
-              ctx.fillStyle = palette.airstrike;
-              ctx.fillRect(0, topY, CONFIG.BASE_X, CONFIG.LANE_HEIGHT);
-              ctx.restore();
-            }
           }
 
           if (state.freezeFlashTimer > 0) {
@@ -1993,9 +2404,23 @@
             ctx.restore();
           }
 
-          // Base on the right edge
-          var baseTop = CONFIG.LANE_CENTERS[0] - halfLane - 12;
-          var baseBottom = CONFIG.LANE_CENTERS[2] + halfLane + 12;
+          // Base on the right edge (spans active map lane endpoints)
+          var endYs = [];
+          var seenEndYs = Object.create(null);
+          var minEndY = CONFIG.HEIGHT;
+          var maxEndY = 0;
+          for (i = 0; i < mapSpec.lanes.length; i++) {
+            var laneWps = mapSpec.lanes[i].waypoints;
+            var endY = laneWps[laneWps.length - 1].y;
+            if (endY < minEndY) minEndY = endY;
+            if (endY > maxEndY) maxEndY = endY;
+            if (!seenEndYs[endY]) {
+              seenEndYs[endY] = true;
+              endYs.push(endY);
+            }
+          }
+          var baseTop = Math.min(minEndY - halfLane - 12, 200);
+          var baseBottom = Math.max(maxEndY + halfLane + 12, 340);
           var baseHeight = baseBottom - baseTop;
           ctx.fillStyle = state.baseFlashTimer > 0 ? palette.danger : palette.baseFill;
           ctx.fillRect(CONFIG.BASE_X, baseTop, CONFIG.BASE_WIDTH, baseHeight);
@@ -2005,8 +2430,8 @@
 
           // Lane docks on base
           ctx.fillStyle = palette.laneBg;
-          for (i = 0; i < CONFIG.LANE_CENTERS.length; i++) {
-            ctx.fillRect(CONFIG.BASE_X, CONFIG.LANE_CENTERS[i] - 10, 6, 20);
+          for (i = 0; i < endYs.length; i++) {
+            ctx.fillRect(CONFIG.BASE_X, endYs[i] - 10, 6, 20);
           }
 
           // Vertical HP meter inside base
@@ -2293,10 +2718,13 @@
               ? palette.shielded
               : (isArmored ? palette.armored : (isSplitting ? palette.splitting : palette.enemy));
             if (isFlying) {
+              ctx.save();
+              ctx.translate(enemy.x, enemy.y);
+              ctx.rotate(enemy.angle || 0);
               ctx.beginPath();
-              ctx.moveTo(enemy.x + er + 3, enemy.y);
-              ctx.lineTo(enemy.x - er, enemy.y - er * 0.9);
-              ctx.lineTo(enemy.x - er, enemy.y + er * 0.9);
+              ctx.moveTo(er + 3, 0);
+              ctx.lineTo(-er, -er * 0.9);
+              ctx.lineTo(-er, er * 0.9);
               ctx.closePath();
               ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : enemyColor;
               ctx.fill();
@@ -2309,11 +2737,12 @@
                 ctx.strokeStyle = palette.laneBg;
                 ctx.lineWidth = 1.5;
                 ctx.beginPath();
-                ctx.moveTo(enemy.x - er * 0.45, enemy.y - er * 0.35);
-                ctx.lineTo(enemy.x + er * 0.25, enemy.y);
-                ctx.lineTo(enemy.x - er * 0.45, enemy.y + er * 0.35);
+                ctx.moveTo(-er * 0.45, -er * 0.35);
+                ctx.lineTo(er * 0.25, 0);
+                ctx.lineTo(-er * 0.45, er * 0.35);
                 ctx.stroke();
               }
+              ctx.restore();
             } else {
               ctx.beginPath();
               ctx.arc(enemy.x, enemy.y, er, 0, Math.PI * 2);
@@ -2452,8 +2881,7 @@
           }
         }
 
-        function handleRestart() {
-          state = createInitialState();
+        function resetSyncCache() {
           lastRenderedGold = null;
           lastRenderedHp = null;
           lastRenderedTime = '';
@@ -2462,8 +2890,50 @@
           lastPopoverKey = '';
           lastFreezeText = '';
           lastAirstrikeText = '';
+        }
+
+        function startMapRun(mapId) {
+          state = createInitialState(mapId, 'playing');
+          pointer.active = false;
+          resetSyncCache();
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
           syncHud();
           render();
+        }
+
+        function showMapSelect() {
+          state = createInitialState(state.mapId, 'title');
+          pointer.active = false;
+          resetSyncCache();
+          syncHud();
+          render();
+        }
+
+        function handleRestart() {
+          startMapRun(state.mapId);
+        }
+
+        for (var mbi = 0; mbi < mapButtons.length; mbi++) {
+          (function (btn) {
+            var chosenId = btn.getAttribute('data-map-id');
+            btn.addEventListener('click', function () {
+              startMapRun(chosenId);
+            });
+            btn.addEventListener('mouseenter', function () {
+              if (state.status === 'title' && state.mapId !== chosenId) {
+                state.mapId = chosenId;
+                render();
+              }
+            });
+            btn.addEventListener('focus', function () {
+              if (state.status === 'title' && state.mapId !== chosenId) {
+                state.mapId = chosenId;
+                render();
+              }
+            });
+          })(mapButtons[mbi]);
         }
 
         rapidBtn.addEventListener('click', function () {
@@ -2516,6 +2986,7 @@
         });
 
         canvas.addEventListener('pointerdown', function (e) {
+          if (state.status !== 'playing') return;
           if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') {
             return;
           }
@@ -2559,6 +3030,7 @@
         });
 
         restartBtn.addEventListener('click', handleRestart);
+        changeMapBtn.addEventListener('click', showMapSelect);
 
         freezeBtn.addEventListener('click', function () {
           activateAbility(state, 'freeze');
@@ -2576,6 +3048,15 @@
 
         window.addEventListener('keydown', function (e) {
           if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+          if (state.status === 'title') {
+            var active = document.activeElement;
+            var onMapBtn = active && active.classList && active.classList.contains('map-card-btn');
+            if ((e.key === 'Enter' || e.key === ' ') && !onMapBtn) {
+              e.preventDefault();
+              startMapRun(state.mapId || 'map1');
+            }
+            return;
+          }
           if (state.status !== 'playing') return;
           if (e.key === '1') {
             activateAbility(state, 'freeze');
