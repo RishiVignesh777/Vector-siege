@@ -35,6 +35,7 @@
         --accent-armored-ring: #27272a;
         --accent-shielded: #be123c;
         --accent-shield: #4f46e5;
+        --accent-splitting: #c026d3;
         --accent-danger: #dc2626;
         --accent-airstrike: #ea580c;
         --accent-airstrike-bg: rgba(234, 88, 12, 0.14);
@@ -76,6 +77,7 @@
           --accent-armored-ring: #cbd5e1;
           --accent-shielded: #e11d48;
           --accent-shield: #818cf8;
+          --accent-splitting: #e879f9;
           --accent-danger: #f87171;
           --accent-airstrike: #fb923c;
           --accent-airstrike-bg: rgba(251, 146, 60, 0.16);
@@ -877,6 +879,26 @@
             speedMult: 1.55,
             slowImmune: true,
             rewardGold: 6
+          },
+          splitting: {
+            id: 'splitting',
+            hpMult: 1.4,
+            shieldMult: 0,
+            speedMult: 0.90,
+            radius: 14,
+            slowImmune: false,
+            splitCount: 2,
+            rewardGold: 4
+          },
+          splitter_copy: {
+            id: 'splitter_copy',
+            hpMult: 0.45,
+            shieldMult: 0,
+            speedMult: 0.90,
+            radius: 8,
+            slowImmune: false,
+            splitCount: 0,
+            rewardGold: 2
           }
         };
 
@@ -929,6 +951,8 @@
           SHIELDED_SPAWN_CHANCE: 0.20,
           FLYING_UNLOCK_TIME: 120,
           FLYING_SPAWN_CHANCE: 0.20,
+          SPLITTING_UNLOCK_TIME: 150,
+          SPLITTING_SPAWN_CHANCE: 0.15,
           SHIELD_REGEN_DELAY: 2.5,
           SHIELD_REGEN_RATE: 0.18,
           ENEMY_BASE_DAMAGE: 10,
@@ -1174,6 +1198,16 @@
           ) {
             return 'flying';
           }
+          if (
+            elapsed >= CONFIG.SPLITTING_UNLOCK_TIME &&
+            rand <
+              CONFIG.ARMORED_SPAWN_CHANCE +
+                CONFIG.SHIELDED_SPAWN_CHANCE +
+                CONFIG.FLYING_SPAWN_CHANCE +
+                CONFIG.SPLITTING_SPAWN_CHANCE
+          ) {
+            return 'splitting';
+          }
           return 'standard';
         }
 
@@ -1189,12 +1223,14 @@
           var hp = diff.hp * enemySpec.hpMult;
           var shield = diff.hp * (enemySpec.shieldMult || 0);
           var speed = diff.speed * enemySpec.speedMult;
+          var radius = enemySpec.radius || CONFIG.ENEMY_RADIUS;
           var enemy = {
             id: state.nextId++,
             type: enemySpec.id,
             lane: laneIndex,
-            x: -CONFIG.ENEMY_RADIUS,
+            x: -radius,
             y: CONFIG.LANE_CENTERS[laneIndex],
+            radius: radius,
             hp: hp,
             maxHp: hp,
             shield: shield,
@@ -1205,6 +1241,7 @@
             slowAmount: 0,
             slowTimer: 0,
             freezeTimer: 0,
+            splitCount: enemySpec.splitCount || 0,
             rewardGold: enemySpec.rewardGold,
             hitFlash: 0
           };
@@ -1214,6 +1251,7 @@
 
         function applyEnemyDamage(state, enemyObj, amount) {
           if (!enemyObj || enemyObj.hp <= 0 || amount <= 0) return;
+          var er = enemyObj.radius || CONFIG.ENEMY_RADIUS;
           enemyObj.timeSinceHit = 0;
           enemyObj.hitFlash = 0.08;
           var hpDamage = amount;
@@ -1227,8 +1265,8 @@
                 type: 'ring',
                 x: enemyObj.x,
                 y: enemyObj.y,
-                radius: CONFIG.ENEMY_RADIUS + 2,
-                maxRadius: CONFIG.ENEMY_RADIUS + 14,
+                radius: er + 2,
+                maxRadius: er + 14,
                 age: 0,
                 duration: 0.2,
                 colorKey: 'shield'
@@ -1240,16 +1278,63 @@
           }
           if (enemyObj.hp <= 0) {
             state.gold += enemyObj.rewardGold || CONFIG.ENEMY_KILL_GOLD;
+            var deathColor =
+              enemyObj.type === 'armored'
+                ? 'armored'
+                : (enemyObj.type === 'shielded'
+                  ? 'shielded'
+                  : (enemyObj.type === 'splitting' || enemyObj.type === 'splitter_copy' ? 'splitting' : 'enemy'));
             state.effects.push({
               type: 'ring',
               x: enemyObj.x,
               y: enemyObj.y,
-              radius: CONFIG.ENEMY_RADIUS,
-              maxRadius: CONFIG.ENEMY_RADIUS + (enemyObj.type === 'armored' || enemyObj.type === 'shielded' ? 20 : 16),
+              radius: er,
+              maxRadius: er + (enemyObj.type === 'armored' || enemyObj.type === 'shielded' ? 20 : 16),
               age: 0,
               duration: 0.2,
-              colorKey: enemyObj.type === 'armored' ? 'armored' : (enemyObj.type === 'shielded' ? 'shielded' : 'enemy')
+              colorKey: deathColor
             });
+
+            if ((enemyObj.splitCount || 0) > 0) {
+              var copySpec = ENEMY_TYPES.splitter_copy;
+              var copyHp = Math.max(1, enemyObj.maxHp * 0.35);
+              var copyRadius = copySpec.radius || 8;
+              var laneCenter =
+                CONFIG.LANE_CENTERS[enemyObj.lane] !== undefined
+                  ? CONFIG.LANE_CENTERS[enemyObj.lane]
+                  : enemyObj.y;
+              var halfLane = CONFIG.LANE_HEIGHT / 2;
+              for (var s = 0; s < enemyObj.splitCount; s++) {
+                var offsetX = s === 0 ? 8 : -8;
+                var offsetY = s === 0 ? -9 : 9;
+                var spawnX = Math.min(CONFIG.BASE_X - copyRadius - 2, enemyObj.x + offsetX);
+                var spawnY = Math.max(
+                  laneCenter - halfLane + copyRadius + 2,
+                  Math.min(laneCenter + halfLane - copyRadius - 2, enemyObj.y + offsetY)
+                );
+                state.enemies.push({
+                  id: state.nextId++,
+                  type: copySpec.id,
+                  lane: enemyObj.lane,
+                  x: spawnX,
+                  y: spawnY,
+                  radius: copyRadius,
+                  hp: copyHp,
+                  maxHp: copyHp,
+                  shield: 0,
+                  maxShield: 0,
+                  timeSinceHit: 0,
+                  speed: enemyObj.speed,
+                  slowImmune: false,
+                  slowAmount: 0,
+                  slowTimer: 0,
+                  freezeTimer: 0,
+                  splitCount: 0,
+                  rewardGold: copySpec.rewardGold,
+                  hitFlash: 0.08
+                });
+              }
+            }
           }
         }
 
@@ -1303,9 +1388,10 @@
           if (abilityId === 'airstrike') {
             state.airstrikeFlashTimer = 0.28;
             var hitCount = 0;
-            var survivors = [];
-            for (var j = 0; j < state.enemies.length; j++) {
-              var ae = state.enemies[j];
+            var initialEnemies = state.enemies.slice();
+            state.enemies = [];
+            for (var j = 0; j < initialEnemies.length; j++) {
+              var ae = initialEnemies[j];
               if (ae.hp <= 0) continue;
               hitCount++;
               state.effects.push({
@@ -1320,10 +1406,9 @@
               });
               applyEnemyDamage(state, ae, spec.damage);
               if (ae.hp > 0) {
-                survivors.push(ae);
+                state.enemies.push(ae);
               }
             }
-            state.enemies = survivors;
             if (hitCount === 0) {
               for (var l = 0; l < CONFIG.LANE_CENTERS.length; l++) {
                 state.effects.push({
@@ -1436,13 +1521,14 @@
               x: enemyObj.x,
               y: enemyObj.y,
               radius: 6,
-              maxRadius: CONFIG.ENEMY_RADIUS + 8,
+              maxRadius: (enemyObj.radius || CONFIG.ENEMY_RADIUS) + 8,
               age: 0,
               duration: 0.2,
               colorKey: 'frost'
             });
           }
 
+          var initialEnemyCount = state.enemies.length;
           var nextProjectiles = [];
           for (i = 0; i < state.projectiles.length; i++) {
             var p = state.projectiles[i];
@@ -1455,7 +1541,7 @@
             var dy = p.lastY - p.y;
             var dist = Math.hypot(dx, dy);
             var step = p.speed * dt;
-            var hitThreshold = tgt && tgt.hp > 0 ? CONFIG.ENEMY_RADIUS : 4;
+            var hitThreshold = tgt && tgt.hp > 0 ? (tgt.radius || CONFIG.ENEMY_RADIUS) : 4;
 
             if (dist <= step + hitThreshold) {
               var impactX = tgt && tgt.hp > 0 ? tgt.x : p.lastX;
@@ -1469,7 +1555,7 @@
               }
               if (p.splashRadius > 0 && p.splashDamage > 0) {
                 var splashRadSq = p.splashRadius * p.splashRadius;
-                for (var j = 0; j < state.enemies.length; j++) {
+                for (var j = 0; j < initialEnemyCount; j++) {
                   var other = state.enemies[j];
                   if (other.id === primaryId || other.hp <= 0) continue;
                   var sdx = other.x - impactX;
@@ -1528,7 +1614,8 @@
               enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
             }
             enemy.x += moveSpeed * dt;
-            if (enemy.x + CONFIG.ENEMY_RADIUS >= CONFIG.BASE_X) {
+            var enemyRadius = enemy.radius || CONFIG.ENEMY_RADIUS;
+            if (enemy.x + enemyRadius >= CONFIG.BASE_X) {
               state.baseHp = Math.max(0, state.baseHp - CONFIG.ENEMY_BASE_DAMAGE);
               state.baseFlashTimer = 0.14;
               state.effects.push({
@@ -1655,6 +1742,7 @@
             armoredRing: styles.getPropertyValue('--accent-armored-ring').trim() || '#27272a',
             shielded: styles.getPropertyValue('--accent-shielded').trim() || '#be123c',
             shield: styles.getPropertyValue('--accent-shield').trim() || '#4f46e5',
+            splitting: styles.getPropertyValue('--accent-splitting').trim() || '#c026d3',
             danger: styles.getPropertyValue('--accent-danger').trim() || '#dc2626',
             airstrike: styles.getPropertyValue('--accent-airstrike').trim() || '#ea580c',
             projectile: styles.getPropertyValue('--accent-projectile').trim() || '#1e3a8a',
@@ -2192,17 +2280,19 @@
             ctx.restore();
           }
 
-          // Enemies (circles for ground variants; forward triangle for flying; armored/shielded rings)
+          // Enemies (circles for ground variants; forward triangle for flying; twin-core for splitting)
           for (i = 0; i < state.enemies.length; i++) {
             var enemy = state.enemies[i];
+            var er = enemy.radius || CONFIG.ENEMY_RADIUS;
             var isArmored = enemy.type === 'armored';
             var isShielded = enemy.type === 'shielded';
             var isFlying = enemy.type === 'flying';
+            var isSplittingHost = enemy.type === 'splitting';
+            var isSplitting = isSplittingHost || enemy.type === 'splitter_copy';
             var enemyColor = isShielded
               ? palette.shielded
-              : (isArmored ? palette.armored : palette.enemy);
+              : (isArmored ? palette.armored : (isSplitting ? palette.splitting : palette.enemy));
             if (isFlying) {
-              var er = CONFIG.ENEMY_RADIUS;
               ctx.beginPath();
               ctx.moveTo(enemy.x + er + 3, enemy.y);
               ctx.lineTo(enemy.x - er, enemy.y - er * 0.9);
@@ -2226,13 +2316,26 @@
               }
             } else {
               ctx.beginPath();
-              ctx.arc(enemy.x, enemy.y, CONFIG.ENEMY_RADIUS, 0, Math.PI * 2);
+              ctx.arc(enemy.x, enemy.y, er, 0, Math.PI * 2);
               ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : enemyColor;
               ctx.fill();
               if (isArmored) {
                 ctx.strokeStyle = enemy.hitFlash > 0 ? enemyColor : palette.armoredRing;
                 ctx.lineWidth = 2.5;
                 ctx.stroke();
+              } else if (isSplittingHost && enemy.hitFlash <= 0) {
+                // Crisp twin-core seam to signal 2-way split on death
+                ctx.strokeStyle = palette.laneBg;
+                ctx.lineWidth = 1.75;
+                ctx.beginPath();
+                ctx.moveTo(enemy.x, enemy.y - er + 2);
+                ctx.lineTo(enemy.x, enemy.y + er - 2);
+                ctx.stroke();
+                ctx.fillStyle = palette.laneBg;
+                ctx.beginPath();
+                ctx.arc(enemy.x - er * 0.42, enemy.y, 1.8, 0, Math.PI * 2);
+                ctx.arc(enemy.x + er * 0.42, enemy.y, 1.8, 0, Math.PI * 2);
+                ctx.fill();
               } else if (enemy.hitFlash > 0) {
                 ctx.strokeStyle = enemyColor;
                 ctx.lineWidth = 2;
@@ -2241,7 +2344,7 @@
             }
 
             if (enemy.maxShield > 0) {
-              var sr = CONFIG.ENEMY_RADIUS + 2.5;
+              var sr = er + 2.5;
               ctx.save();
               ctx.globalAlpha = 0.22;
               ctx.beginPath();
@@ -2269,14 +2372,14 @@
 
             if (enemy.slowTimer > 0) {
               ctx.beginPath();
-              ctx.arc(enemy.x, enemy.y, CONFIG.ENEMY_RADIUS + 4.5, 0, Math.PI * 2);
+              ctx.arc(enemy.x, enemy.y, er + 4.5, 0, Math.PI * 2);
               ctx.strokeStyle = palette.frost;
               ctx.lineWidth = 1.75;
               ctx.stroke();
             }
 
             if (enemy.freezeTimer > 0) {
-              var fr = CONFIG.ENEMY_RADIUS + 6.5;
+              var fr = er + 6.5;
               ctx.beginPath();
               ctx.arc(enemy.x, enemy.y, fr, 0, Math.PI * 2);
               ctx.strokeStyle = palette.frost;
@@ -2294,9 +2397,9 @@
               ctx.stroke();
             }
 
-            var hw = CONFIG.ENEMY_RADIUS * 2;
-            var hx = enemy.x - CONFIG.ENEMY_RADIUS;
-            var hy = enemy.y + CONFIG.ENEMY_RADIUS + 5;
+            var hw = er * 2;
+            var hx = enemy.x - er;
+            var hy = enemy.y + er + 5;
             if (enemy.maxShield > 0) {
               var sRatio = Math.max(0, Math.min(1, enemy.shield / enemy.maxShield));
               ctx.fillStyle = palette.laneBorder;

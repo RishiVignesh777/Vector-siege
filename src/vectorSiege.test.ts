@@ -23,7 +23,9 @@ interface EnemySpec {
   hpMult: number;
   shieldMult: number;
   speedMult: number;
+  radius?: number;
   slowImmune?: boolean;
+  splitCount?: number;
   rewardGold: number;
 }
 
@@ -60,6 +62,8 @@ interface Engine {
     SHIELDED_SPAWN_CHANCE: number;
     FLYING_UNLOCK_TIME: number;
     FLYING_SPAWN_CHANCE: number;
+    SPLITTING_UNLOCK_TIME: number;
+    SPLITTING_SPAWN_CHANCE: number;
     SHIELD_REGEN_DELAY: number;
     SHIELD_REGEN_RATE: number;
     ENEMY_BASE_DAMAGE: number;
@@ -75,6 +79,8 @@ interface Engine {
     armored: EnemySpec;
     shielded: EnemySpec;
     flying: EnemySpec;
+    splitting: EnemySpec;
+    splitter_copy: EnemySpec;
   };
   ABILITY_TYPES: {
     freeze: AbilitySpec;
@@ -761,5 +767,81 @@ test('Flying enemy unlocks after threshold, moves faster with lower HP, and is i
   assert.ok(
     Math.abs((flying.x - xStart) - flying.speed * elapsed) < 0.01,
     'Flying enemy must continue gliding at full un-slowed speed'
+  );
+});
+
+test('Splitting enemy unlocks at 150s, spawns 2 smaller weaker same-speed non-splitting copies on death, with reduced copy gold', () => {
+  const unlock = engine.CONFIG.SPLITTING_UNLOCK_TIME;
+  assert.equal(unlock, 150);
+  assert.ok(engine.CONFIG.SPLITTING_SPAWN_CHANCE > 0 && engine.CONFIG.SPLITTING_SPAWN_CHANCE < 0.5);
+
+  // Before 150s, rng=0.70 must still pick standard
+  assert.equal(engine.pickEnemyType(0, () => 0.70), 'standard');
+  assert.equal(engine.pickEnemyType(149.9, () => 0.70), 'standard');
+
+  // At/after 150s, rng=0.70 picks splitting while rng=0.90 still picks standard
+  assert.equal(engine.pickEnemyType(150, () => 0.70), 'splitting');
+  assert.equal(engine.pickEnemyType(150, () => 0.90), 'standard');
+
+  const state = engine.createInitialState();
+  state.elapsed = 150;
+  state.spawnTimer = 999;
+
+  const splitter = engine.spawnEnemy(state, () => 0.70);
+  assert.equal(splitter.type, 'splitting');
+  assert.equal(splitter.splitCount, 2);
+  splitter.x = 320;
+  splitter.y = engine.CONFIG.LANE_CENTERS[0];
+  splitter.hp = 50;
+  splitter.maxHp = 200;
+
+  const parentSpeed = splitter.speed;
+  const parentRadius = splitter.radius;
+  const goldBeforeParentKill = state.gold;
+
+  // Kill splitting host via Airstrike (65 dmg > 50 hp) -> spawns 2 mini-copies at death position, undamaged by same Airstrike
+  const strike = engine.activateAbility(state, 'airstrike');
+  assert.equal(strike.activated, true);
+  assert.equal(state.gold, goldBeforeParentKill + splitter.rewardGold);
+  assert.equal(state.enemies.length, 2, 'Killing splitting enemy must spawn exactly 2 mini copies');
+
+  const [copyA, copyB] = state.enemies;
+  for (const copy of [copyA, copyB]) {
+    assert.equal(copy.type, 'splitter_copy');
+    assert.equal(copy.splitCount, 0, 'Mini copies must not split again');
+    assert.ok(copy.radius < parentRadius, 'Mini copies must be smaller than parent');
+    assert.ok(copy.maxHp < splitter.maxHp, 'Mini copies must have lower HP than parent');
+    assert.equal(copy.hp, copy.maxHp, 'Mini copies must spawn undamaged by the lethal hit');
+    assert.equal(copy.speed, parentSpeed, 'Mini copies must preserve parent movement speed');
+    assert.equal(copy.lane, splitter.lane, 'Mini copies must remain on parent lane');
+    assert.ok(Math.abs(copy.x - splitter.x) <= 10, 'Mini copies spawn at parent death X');
+    assert.ok(
+      copy.rewardGold < engine.ENEMY_TYPES.standard.rewardGold,
+      'Mini copies must reward less gold than a normal kill'
+    );
+  }
+
+  // Step 0.5s with no towers -> mini copies advance at parent speed toward the base
+  const startX = copyA.x;
+  for (let i = 0; i < 10; i++) {
+    engine.stepSimulation(state, 0.05, () => 0.9);
+  }
+  assert.ok(
+    Math.abs((copyA.x - startX) - parentSpeed * 0.5) < 0.05,
+    'Mini copies must move toward the base at parent speed'
+  );
+
+  // Kill both mini copies -> they do NOT split again, and award reduced gold each
+  copyA.hp = 30;
+  copyB.hp = 30;
+  const goldBeforeCopyKills = state.gold;
+  state.abilityCooldowns.airstrike = 0;
+  engine.activateAbility(state, 'airstrike');
+
+  assert.equal(state.enemies.length, 0, 'Mini copies must NOT split into more enemies on death');
+  assert.equal(
+    state.gold,
+    goldBeforeCopyKills + engine.ENEMY_TYPES.splitter_copy.rewardGold * 2,
+    'Killing 2 mini copies awards reduced copy gold each'
   );
 });
