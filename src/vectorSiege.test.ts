@@ -23,6 +23,7 @@ interface EnemySpec {
   hpMult: number;
   shieldMult: number;
   speedMult: number;
+  slowImmune?: boolean;
   rewardGold: number;
 }
 
@@ -57,6 +58,8 @@ interface Engine {
     ARMORED_SPAWN_CHANCE: number;
     SHIELDED_UNLOCK_TIME: number;
     SHIELDED_SPAWN_CHANCE: number;
+    FLYING_UNLOCK_TIME: number;
+    FLYING_SPAWN_CHANCE: number;
     SHIELD_REGEN_DELAY: number;
     SHIELD_REGEN_RATE: number;
     ENEMY_BASE_DAMAGE: number;
@@ -71,6 +74,7 @@ interface Engine {
     standard: EnemySpec;
     armored: EnemySpec;
     shielded: EnemySpec;
+    flying: EnemySpec;
   };
   ABILITY_TYPES: {
     freeze: AbilitySpec;
@@ -708,4 +712,54 @@ test('Shielded enemy unlocks at 90s, absorbs damage with shield first, and slowl
   }
   assert.equal(shielded.shield, 0);
   assert.equal(shielded.hp, 140, 'Remaining damage after shield breaks must apply to regular HP');
+});
+
+test('Flying enemy unlocks after threshold, moves faster with lower HP, and is immune to Frost slow', () => {
+  const unlock = engine.CONFIG.FLYING_UNLOCK_TIME;
+  assert.equal(unlock, 120);
+  assert.ok(engine.CONFIG.FLYING_SPAWN_CHANCE > 0 && engine.CONFIG.FLYING_SPAWN_CHANCE < 0.5);
+
+  // Before threshold, never picks flying
+  assert.equal(engine.pickEnemyType(0, () => 0.5), 'standard');
+  assert.equal(engine.pickEnemyType(119.9, () => 0.5), 'standard');
+
+  // At/after threshold, picks flying in [ARMORED + SHIELDED, ARMORED + SHIELDED + FLYING)
+  assert.equal(engine.pickEnemyType(120, () => 0.5), 'flying');
+  assert.equal(engine.pickEnemyType(120, () => 0.8), 'standard');
+
+  const state = engine.createInitialState();
+  state.elapsed = 120;
+  state.spawnTimer = 999;
+
+  const flying = engine.spawnEnemy(state, () => 0.5);
+  const standard = engine.spawnEnemy(state, () => 0.8);
+
+  assert.equal(flying.type, 'flying');
+  assert.equal(flying.slowImmune, true);
+  assert.ok(flying.speed > standard.speed, 'Flying must move faster than base enemy');
+  assert.ok(flying.hp < standard.hp, 'Flying must have lower HP than base enemy');
+
+  // Place a Frost tower right along lane 0/1 gap and let Frost hit Flying enemy repeatedly
+  state.enemies = [flying];
+  flying.x = 200;
+  flying.y = engine.CONFIG.LANE_CENTERS[0];
+  flying.hp = 500;
+  flying.maxHp = 500;
+  flying.speed = 100;
+
+  const openY = (engine.CONFIG.LANE_CENTERS[0] + engine.CONFIG.LANE_CENTERS[1]) / 2;
+  engine.placeTower(state, 260, openY, 'frost');
+
+  const xStart = flying.x;
+  for (let i = 0; i < 16; i++) {
+    engine.stepSimulation(state, 0.05, () => 0.8);
+  }
+  const elapsed = 16 * 0.05; // 0.8s
+  assert.equal(flying.slowTimer, 0, 'Flying enemy must remain immune to Frost slow');
+  assert.equal(flying.slowAmount, 0);
+  assert.ok(flying.hp < 500, 'Frost tower still deals its small direct hit damage');
+  assert.ok(
+    Math.abs((flying.x - xStart) - flying.speed * elapsed) < 0.01,
+    'Flying enemy must continue gliding at full un-slowed speed'
+  );
 });

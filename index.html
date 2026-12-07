@@ -867,7 +867,16 @@
             hpMult: 1.0,
             shieldMult: 0.9,
             speedMult: 0.90,
+            slowImmune: false,
             rewardGold: 12
+          },
+          flying: {
+            id: 'flying',
+            hpMult: 0.65,
+            shieldMult: 0,
+            speedMult: 1.55,
+            slowImmune: true,
+            rewardGold: 6
           }
         };
 
@@ -918,6 +927,8 @@
           ARMORED_SPAWN_CHANCE: 0.25,
           SHIELDED_UNLOCK_TIME: 90,
           SHIELDED_SPAWN_CHANCE: 0.20,
+          FLYING_UNLOCK_TIME: 120,
+          FLYING_SPAWN_CHANCE: 0.20,
           SHIELD_REGEN_DELAY: 2.5,
           SHIELD_REGEN_RATE: 0.18,
           ENEMY_BASE_DAMAGE: 10,
@@ -1157,6 +1168,12 @@
           if (rand < CONFIG.ARMORED_SPAWN_CHANCE + CONFIG.SHIELDED_SPAWN_CHANCE) {
             return 'shielded';
           }
+          if (
+            elapsed >= CONFIG.FLYING_UNLOCK_TIME &&
+            rand < CONFIG.ARMORED_SPAWN_CHANCE + CONFIG.SHIELDED_SPAWN_CHANCE + CONFIG.FLYING_SPAWN_CHANCE
+          ) {
+            return 'flying';
+          }
           return 'standard';
         }
 
@@ -1184,6 +1201,7 @@
             maxShield: shield,
             timeSinceHit: 0,
             speed: speed,
+            slowImmune: Boolean(enemySpec.slowImmune),
             slowAmount: 0,
             slowTimer: 0,
             freezeTimer: 0,
@@ -1405,7 +1423,11 @@
           }
 
           function applyEnemySlow(enemyObj, slowAmount, slowDuration) {
-            if (!enemyObj || enemyObj.hp <= 0 || slowAmount <= 0 || slowDuration <= 0) return;
+            if (!enemyObj || enemyObj.hp <= 0 || enemyObj.slowImmune || slowAmount <= 0 || slowDuration <= 0) {
+              return;
+            }
+            var spec = ENEMY_TYPES[enemyObj.type] || ENEMY_TYPES.standard;
+            if (spec.slowImmune) return;
             var cap = 0.40;
             enemyObj.slowAmount = Math.min(cap, Math.max(enemyObj.slowAmount || 0, slowAmount));
             enemyObj.slowTimer = Math.max(enemyObj.slowTimer || 0, slowDuration);
@@ -2170,26 +2192,52 @@
             ctx.restore();
           }
 
-          // Enemies (plain flat circles; armored has outer armor ring; shielded has thin shield arc + shield bar)
+          // Enemies (circles for ground variants; forward triangle for flying; armored/shielded rings)
           for (i = 0; i < state.enemies.length; i++) {
             var enemy = state.enemies[i];
             var isArmored = enemy.type === 'armored';
             var isShielded = enemy.type === 'shielded';
+            var isFlying = enemy.type === 'flying';
             var enemyColor = isShielded
               ? palette.shielded
               : (isArmored ? palette.armored : palette.enemy);
-            ctx.beginPath();
-            ctx.arc(enemy.x, enemy.y, CONFIG.ENEMY_RADIUS, 0, Math.PI * 2);
-            ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : enemyColor;
-            ctx.fill();
-            if (isArmored) {
-              ctx.strokeStyle = enemy.hitFlash > 0 ? enemyColor : palette.armoredRing;
-              ctx.lineWidth = 2.5;
-              ctx.stroke();
-            } else if (enemy.hitFlash > 0) {
-              ctx.strokeStyle = enemyColor;
-              ctx.lineWidth = 2;
-              ctx.stroke();
+            if (isFlying) {
+              var er = CONFIG.ENEMY_RADIUS;
+              ctx.beginPath();
+              ctx.moveTo(enemy.x + er + 3, enemy.y);
+              ctx.lineTo(enemy.x - er, enemy.y - er * 0.9);
+              ctx.lineTo(enemy.x - er, enemy.y + er * 0.9);
+              ctx.closePath();
+              ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : enemyColor;
+              ctx.fill();
+              if (enemy.hitFlash > 0) {
+                ctx.strokeStyle = enemyColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+              } else {
+                // Crisp inner wing chevron to emphasize forward glide silhouette
+                ctx.strokeStyle = palette.laneBg;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(enemy.x - er * 0.45, enemy.y - er * 0.35);
+                ctx.lineTo(enemy.x + er * 0.25, enemy.y);
+                ctx.lineTo(enemy.x - er * 0.45, enemy.y + er * 0.35);
+                ctx.stroke();
+              }
+            } else {
+              ctx.beginPath();
+              ctx.arc(enemy.x, enemy.y, CONFIG.ENEMY_RADIUS, 0, Math.PI * 2);
+              ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : enemyColor;
+              ctx.fill();
+              if (isArmored) {
+                ctx.strokeStyle = enemy.hitFlash > 0 ? enemyColor : palette.armoredRing;
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+              } else if (enemy.hitFlash > 0) {
+                ctx.strokeStyle = enemyColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+              }
             }
 
             if (enemy.maxShield > 0) {
